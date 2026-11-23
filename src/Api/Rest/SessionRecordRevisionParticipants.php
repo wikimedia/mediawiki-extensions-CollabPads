@@ -44,6 +44,7 @@ class SessionRecordRevisionParticipants extends CollabSessionHandlerBase {
 		$this->loadBalancer = $loadBalancer;
 	}
 
+	/** @inheritDoc */
 	public function run() {
 		$request = $this->getRequest();
 

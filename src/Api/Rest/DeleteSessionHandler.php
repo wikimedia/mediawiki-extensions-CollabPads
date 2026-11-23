@@ -6,6 +6,7 @@ use Wikimedia\ParamValidator\ParamValidator;
 
 class DeleteSessionHandler extends CollabSessionHandlerBase {
 
+	/** @inheritDoc */
 	public function run() {
 		$request = $this->getRequest();
 		$pageNamespace = $request->getPathParam( "pageNamespace" );
