@@ -16,6 +16,7 @@ class GetSessionExistsHandler extends CollabSessionHandlerBase {
 		parent::__construct( $collabSessionManager );
 	}
 
+	/** @inheritDoc */
 	public function run() {
 		$request = $this->getRequest();
 
