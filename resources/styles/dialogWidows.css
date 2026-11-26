@@ -17,6 +17,9 @@
 }
 
 .collabPads-startSessionDialog-icon {
+	box-sizing: content-box;
+	width: 98px;
+	height: 100px;
 	padding: 15px;
 }
 
