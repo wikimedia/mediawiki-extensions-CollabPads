@@ -2,42 +2,23 @@
 
 namespace MediaWiki\Extension\CollabPads\Api\Rest;
 
-use InvalidArgumentException;
 use MediaWiki\Extension\CollabPads\CollabSessionManager;
-use MediaWiki\Rest\Response;
 use Wikimedia\ParamValidator\ParamValidator;
 
 class GetSessionExistsHandler extends CollabSessionHandlerBase {
 
 	/**
-	 * Undocumented function
-	 *
 	 * @param CollabSessionManager $collabSessionManager
 	 */
 	public function __construct( CollabSessionManager $collabSessionManager ) {
 		parent::__construct( $collabSessionManager );
 	}
 
-	/**
-	 * @return Response
-	 * @throws InvalidArgumentException
-	 */
+	/** @inheritDoc */
 	public function run() {
-		$request = $this->getRequest();
-
-		$pageNamespaceRaw = $request->getPathParam( "pageNamespace" );
-		$pageTitleRaw = $request->getPathParam( "pageTitle" );
-
-		if ( !$pageNamespaceRaw || !$pageTitleRaw ) {
-			throw new InvalidArgumentException( 'Missing required path parameters' );
-		}
-
-		if ( !ctype_digit( $pageNamespaceRaw ) ) {
-			throw new InvalidArgumentException( 'Invalid namespace parameter' );
-		}
-
-		$pageNamespace = (int)$pageNamespaceRaw;
-		$pageTitle = $this->unmaskPageTitle( $pageTitleRaw );
+		$params = $this->getValidatedParams();
+		$pageNamespace = $params['pageNamespace'];
+		$pageTitle = $this->unmaskPageTitle( $params['pageTitle'] );
 
 		$sessionPermissions = $this->collabSessionManager->getSessionExistsByName( $pageNamespace, $pageTitle );
 		if ( !$sessionPermissions ) {
@@ -55,7 +36,7 @@ class GetSessionExistsHandler extends CollabSessionHandlerBase {
 			'pageNamespace' => [
 				static::PARAM_SOURCE => 'path',
 				ParamValidator::PARAM_REQUIRED => true,
-				ParamValidator::PARAM_TYPE => 'string'
+				ParamValidator::PARAM_TYPE => 'integer'
 			],
 			'pageTitle' => [
 				static::PARAM_SOURCE => 'path',
