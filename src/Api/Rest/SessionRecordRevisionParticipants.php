@@ -2,10 +2,8 @@
 
 namespace MediaWiki\Extension\CollabPads\Api\Rest;
 
-use InvalidArgumentException;
 use MediaWiki\Extension\CollabPads\CollabRevisionManager;
 use MediaWiki\Extension\CollabPads\CollabSessionManager;
-use MediaWiki\Rest\Response;
 use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\User\ActorNormalization;
 use Wikimedia\ParamValidator\ParamValidator;
@@ -38,7 +36,7 @@ class SessionRecordRevisionParticipants extends CollabSessionHandlerBase {
 		RevisionLookup $revisionLookup,
 		ActorNormalization $actorNormalization,
 		ILoadBalancer $loadBalancer
-		) {
+	) {
 		parent::__construct( $collabSessionManager );
 		$this->collabRevisionManager = $collabRevisionManager;
 		$this->revisionLookup = $revisionLookup;
@@ -46,27 +44,14 @@ class SessionRecordRevisionParticipants extends CollabSessionHandlerBase {
 		$this->loadBalancer = $loadBalancer;
 	}
 
-	/**
-	 * @return Response
-	 * @throws InvalidArgumentException
-	 */
+	/** @inheritDoc */
 	public function run() {
 		$request = $this->getRequest();
 
-		$pageNamespaceRaw = $request->getPathParam( "pageNamespace" );
-		$pageTitleRaw = $request->getPathParam( "pageTitle" );
-		$revisionId = $request->getPathParam( "revisionId" );
-
-		if ( !$pageNamespaceRaw || !$pageTitleRaw || !$revisionId ) {
-			throw new InvalidArgumentException( 'Missing required path parameters' );
-		}
-
-		if ( !ctype_digit( $pageNamespaceRaw ) ) {
-			throw new InvalidArgumentException( 'Invalid namespace parameter' );
-		}
-
-		$pageNamespace = (int)$pageNamespaceRaw;
-		$pageTitle = $this->unmaskPageTitle( $pageTitleRaw );
+		$params = $this->getValidatedParams();
+		$pageNamespace = $params['pageNamespace'];
+		$pageTitle = $this->unmaskPageTitle( $params['pageTitle'] );
+		$revisionId = $params['revisionId'];
 
 		$session = $this->collabSessionManager->getSession( $pageNamespace, $pageTitle );
 		if ( !$session ) {
@@ -124,7 +109,7 @@ class SessionRecordRevisionParticipants extends CollabSessionHandlerBase {
 			'pageNamespace' => [
 				static::PARAM_SOURCE => 'path',
 				ParamValidator::PARAM_REQUIRED => true,
-				ParamValidator::PARAM_TYPE => 'string'
+				ParamValidator::PARAM_TYPE => 'integer'
 			],
 			'pageTitle' => [
 				static::PARAM_SOURCE => 'path',

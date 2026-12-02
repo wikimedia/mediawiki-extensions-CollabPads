@@ -127,7 +127,7 @@ collabpad.ui.ExportWikitextDialog.prototype.export = async function () {
 		summary: summaryInput,
 		minor: isMinorEdit
 	} )
-		.done( async ( data ) => {
+		.then( async ( data ) => {
 			if ( !data.edit || !data.edit.newrevid ) {
 				return;
 			}
