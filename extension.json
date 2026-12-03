@@ -11,7 +11,7 @@
 	"type": "other",
 	"version": "3.0.0-alpha",
 	"requires": {
-		"MediaWiki": ">= 1.43.0",
+		"MediaWiki": ">= 1.47.0",
 		"extensions": {
 			"VisualEditor": "*",
 			"OOJSPlus": ">= 3.0.0"
