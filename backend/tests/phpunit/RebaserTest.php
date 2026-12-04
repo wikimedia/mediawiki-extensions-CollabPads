@@ -34,7 +34,7 @@ class RebaserTest extends TestCase {
 	/**
 	 * @return array[]
 	 */
-	public function provideData(): array {
+	public static function provideData(): array {
 		// TODO: Add more
 		return [
 			'same-start' => [

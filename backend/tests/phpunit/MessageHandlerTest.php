@@ -87,7 +87,7 @@ class MessageHandlerTest extends TestCase {
 	/**
 	 * @return array
 	 */
-	public function provideAuthorDisconnectData(): array {
+	public static function provideAuthorDisconnectData(): array {
 		return [
 			// We have 3 authors in collaborative session, one of them disconnects
 			'Regular case' => [
@@ -158,7 +158,7 @@ class MessageHandlerTest extends TestCase {
 	/**
 	 * @return array
 	 */
-	public function provideSaveRevisionData(): array {
+	public static function provideSaveRevisionData(): array {
 		return [
 			// We have 3 authors in collaborative session, one of them saves changes
 			'Regular case' => [
@@ -245,7 +245,7 @@ class MessageHandlerTest extends TestCase {
 	/**
 	 * @return array
 	 */
-	public function provideAuthorChangeData(): array {
+	public static function provideAuthorChangeData(): array {
 		return [
 			// We have 3 authors in collaborative session, one of them has his data changed
 			'Regular case' => [
@@ -328,7 +328,7 @@ class MessageHandlerTest extends TestCase {
 	/**
 	 * @return array
 	 */
-	public function provideNewChangeData(): array {
+	public static function provideNewChangeData(): array {
 		return [
 			// We have 3 authors in collaborative session, one of them makes some change
 			'Regular case' => [
@@ -405,7 +405,7 @@ class MessageHandlerTest extends TestCase {
 	/**
 	 * @return array
 	 */
-	public function provideSessionCloseData(): array {
+	public static function provideSessionCloseData(): array {
 		return [
 			// We have 1 author in collaborative session left, and he leaves the session without changes
 			// So session gets deleted
