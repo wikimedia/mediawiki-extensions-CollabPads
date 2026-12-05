@@ -190,13 +190,12 @@ class OpenHandlerTest extends TestCase {
 			->method( 'setNewConnection' )->with( $this->connectionId, $this->sessionId, $this->authorId );
 
 		// Make sure that all necessary messages are sent from the server to the client
+		$calls = [];
 		$connectionMock->expects( $this->exactly( 4 ) )
-			->method( 'send' )->withConsecutive(
-				[ '0' . json_encode( $settingsResponse ) ],
-				[ '40' ],
-				[ '42["registered",' . json_encode( $registeredResponse ) . ']' ],
-				[ '42["initDoc",' . json_encode( $initDocResponse ) . ']' ]
-			);
+			->method( 'send' )
+			->willReturnCallback( static function ( $arg ) use ( &$calls ) {
+				$calls[] = $arg;
+			} );
 
 		// Make sure that connection is added to the connection list
 		$connectionListMock->expects( $this->once() )->method( 'add' )->with( $connectionMock, $this->authorId );
@@ -205,6 +204,13 @@ class OpenHandlerTest extends TestCase {
 			$authorDAOMock, $sessionDAOMock, $this->serverConfigs, $httpClientMock, $loggerMock
 		);
 		$openHandler->handle( $connectionMock, $connectionListMock );
+
+		$this->assertSame( [
+			[ '0' . json_encode( $settingsResponse ) ],
+			[ '40' ],
+			[ '42["registered",' . json_encode( $registeredResponse ) . ']' ],
+			[ '42["initDoc",' . json_encode( $initDocResponse ) . ']' ],
+		], $calls );
 	}
 
 	/**
