@@ -9,6 +9,11 @@
 				"options": { "length": 6, "unsigned": true, "notnull": true }
 			},
 			{
+				"name": "cat_actor",
+				"type": "bigint",
+				"options": { "unsigned": true, "notnull": true, "default": 0 }
+			},
+			{
 				"name": "cat_prefixed_page_title",
 				"type": "binary",
 				"options": { "length": 255, "notnull": true }
@@ -19,7 +24,13 @@
 				"options": { "length": 32, "notnull": true }
 			}
 		],
-		"indexes": [],
+		"indexes": [
+			{
+				"name": "cat_actor",
+				"columns": [ "cat_actor", "cat_prefixed_page_title" ],
+				"unique": false
+			}
+		],
 		"pk": [
 			"cat_user_id",
 			"cat_prefixed_page_title"

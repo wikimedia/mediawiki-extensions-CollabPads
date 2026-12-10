@@ -8,6 +8,7 @@ use MediaWiki\Rest\Response;
 use MediaWiki\Rest\SimpleHandler;
 use MediaWiki\Rest\TokenAwareHandlerTrait;
 use MediaWiki\Title\TitleFactory;
+use MediaWiki\User\ActorNormalization;
 use Wikimedia\ParamValidator\ParamValidator;
 use Wikimedia\Rdbms\ILoadBalancer;
 
@@ -30,13 +31,15 @@ class AccessTokenHandler extends SimpleHandler {
 	/**
 	 * @param TitleFactory $titleFactory
 	 * @param ILoadBalancer $lb
+	 * @param ActorNormalization $actorNormalization
 	 * @param CollabPadAccessTokenDAO|null $accessTokenDAO For tests
 	 */
 	public function __construct(
-		TitleFactory $titleFactory, ILoadBalancer $lb, ?CollabPadAccessTokenDAO $accessTokenDAO = null
+		TitleFactory $titleFactory, ILoadBalancer $lb, ActorNormalization $actorNormalization,
+		?CollabPadAccessTokenDAO $accessTokenDAO = null
 	) {
 		$this->titleFactory = $titleFactory;
-		$this->accessTokenDAO = $accessTokenDAO ?? new CollabPadAccessTokenDAO( $lb );
+		$this->accessTokenDAO = $accessTokenDAO ?? new CollabPadAccessTokenDAO( $lb, $actorNormalization );
 	}
 
 	/**
@@ -58,10 +61,7 @@ class AccessTokenHandler extends SimpleHandler {
 			throw new HttpException( 'Permission denied', 403 );
 		}
 
-		$token = $this->accessTokenDAO->getOrCreate(
-			$authority->getUser()->getId(),
-			$title->getPrefixedDBkey()
-		);
+		$token = $this->accessTokenDAO->getOrCreate( $authority->getUser(), $title->getPrefixedDBkey() );
 		$response = $this->getResponseFactory()->createJson( [ 'token' => $token ] );
 		$response->setHeader( 'Cache-Control', 'no-store' );
 		return $response;

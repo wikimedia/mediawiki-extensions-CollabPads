@@ -5,8 +5,13 @@
 CREATE TABLE /*_*/collabpad_acl_token (
   cat_user_id INTEGER UNSIGNED NOT NULL,
   cat_prefixed_page_title BLOB NOT NULL,
+  cat_actor BIGINT UNSIGNED DEFAULT 0 NOT NULL,
   cat_token BLOB NOT NULL,
   PRIMARY KEY(
     cat_user_id, cat_prefixed_page_title
   )
+);
+
+CREATE INDEX cat_actor ON /*_*/collabpad_acl_token (
+  cat_actor, cat_prefixed_page_title
 );

@@ -5,7 +5,11 @@
 CREATE TABLE /*_*/collabpad_acl_token (
   cat_user_id INT UNSIGNED NOT NULL,
   cat_prefixed_page_title VARBINARY(255) NOT NULL,
+  cat_actor BIGINT UNSIGNED DEFAULT 0 NOT NULL,
   cat_token VARBINARY(32) NOT NULL,
+  INDEX cat_actor (
+    cat_actor, cat_prefixed_page_title
+  ),
   PRIMARY KEY(
     cat_user_id, cat_prefixed_page_title
   )

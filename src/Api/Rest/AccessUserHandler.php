@@ -8,6 +8,7 @@ use MediaWiki\Permissions\PermissionManager;
 use MediaWiki\Rest\Response;
 use MediaWiki\Rest\SimpleHandler;
 use MediaWiki\Title\Title;
+use MediaWiki\User\ActorNormalization;
 use MediaWiki\User\User;
 use MediaWiki\User\UserFactory;
 use Psr\Log\LoggerInterface;
@@ -52,11 +53,15 @@ class AccessUserHandler extends SimpleHandler {
 	 * @param PermissionManager $permissionManager
 	 * @param UserFactory $userFactory
 	 * @param ILoadBalancer $lb
+	 * @param ActorNormalization $actorNormalization
 	 */
-	public function __construct( PermissionManager $permissionManager, UserFactory $userFactory, ILoadBalancer $lb ) {
+	public function __construct(
+		PermissionManager $permissionManager, UserFactory $userFactory, ILoadBalancer $lb,
+		ActorNormalization $actorNormalization
+	) {
 		$this->permissionManager = $permissionManager;
 		$this->userFactory = $userFactory;
-		$this->accessTokenDAO = new CollabPadAccessTokenDAO( $lb );
+		$this->accessTokenDAO = new CollabPadAccessTokenDAO( $lb, $actorNormalization );
 
 		$this->logger = LoggerFactory::getInstance( 'CollabPads' );
 	}
@@ -73,17 +78,19 @@ class AccessUserHandler extends SimpleHandler {
 
 		$token = $request->getPathParam( 'token' );
 
-		$userId = $this->accessTokenDAO->recognizeUser( $token, $pageTitle->getPrefixedDBkey() );
-		$user = $this->userFactory->newFromId( $userId );
+		$tokenUser = $this->accessTokenDAO->recognizeUser( $token, $pageTitle->getPrefixedDBkey() );
+		$user = $tokenUser
+			? $this->userFactory->newFromUserIdentity( $tokenUser )
+			: $this->userFactory->newFromId( 0 );
 
-		$this->logger->debug( "User ID - $userId" );
+		$this->logger->debug( "User ID - {$user->getId()}" );
 
 		if (
 			$this->permissionManager->userCan( 'read', $user, $pageTitle )
 			&& $this->permissionManager->userCan( 'edit', $user, $pageTitle )
 		) {
 			// Drop "access token" after giving access, they are just for one-time usage
-			$this->accessTokenDAO->dropToken( $userId, $pageTitle->getPrefixedDBkey() );
+			$this->accessTokenDAO->dropToken( $user, $pageTitle->getPrefixedDBkey() );
 
 			$this->logger->info( "Access to page {$pageTitle} for {$user} is granted!" );
 			return $this->grantedAccessResponse( $user, $pageTitle );

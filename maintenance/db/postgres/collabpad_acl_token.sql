@@ -5,8 +5,13 @@
 CREATE TABLE collabpad_acl_token (
   cat_user_id INT NOT NULL,
   cat_prefixed_page_title TEXT NOT NULL,
+  cat_actor BIGINT DEFAULT 0 NOT NULL,
   cat_token TEXT NOT NULL,
   PRIMARY KEY(
     cat_user_id, cat_prefixed_page_title
   )
+);
+
+CREATE INDEX cat_actor ON collabpad_acl_token (
+  cat_actor, cat_prefixed_page_title
 );
