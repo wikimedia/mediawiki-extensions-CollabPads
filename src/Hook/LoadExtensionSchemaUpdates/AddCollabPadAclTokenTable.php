@@ -3,6 +3,7 @@
 namespace MediaWiki\Extension\CollabPads\Hook\LoadExtensionSchemaUpdates;
 
 use MediaWiki\Installer\Hook\LoadExtensionSchemaUpdatesHook;
+use PopulateCollabPadAclTokenActor;
 
 class AddCollabPadAclTokenTable implements LoadExtensionSchemaUpdatesHook {
 
@@ -17,5 +18,11 @@ class AddCollabPadAclTokenTable implements LoadExtensionSchemaUpdatesHook {
 			'collabpad_acl_token',
 			"$dir/maintenance/db/$dbType/collabpad_acl_token.sql"
 		);
+		$updater->addExtensionField(
+			'collabpad_acl_token',
+			'cat_actor',
+			"$dir/maintenance/db/$dbType/collabpad_acl_token_actor_patch.sql"
+		);
+		$updater->addPostDatabaseUpdateMaintenance( PopulateCollabPadAclTokenActor::class );
 	}
 }

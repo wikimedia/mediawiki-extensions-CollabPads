@@ -9,6 +9,8 @@ use MediaWiki\Rest\HttpException;
 use MediaWiki\Rest\RequestData;
 use MediaWiki\Tests\Rest\Handler\HandlerTestTrait;
 use MediaWiki\Tests\Unit\Permissions\MockAuthorityTrait;
+use MediaWiki\User\ActorNormalization;
+use MediaWiki\User\UserIdentity;
 use MediaWikiIntegrationTestCase;
 use Wikimedia\Rdbms\ILoadBalancer;
 
@@ -27,14 +29,15 @@ class AccessTokenHandlerTest extends MediaWikiIntegrationTestCase {
 
 	private function newHandler(): AccessTokenHandler {
 		$dao = $this->createMock( CollabPadAccessTokenDAO::class );
-		$dao->method( 'getOrCreate' )->willReturnCallback( function ( int $userId, string $title ) {
-			$this->daoCalls[] = [ $userId, $title ];
+		$dao->method( 'getOrCreate' )->willReturnCallback( function ( UserIdentity $user, string $title ) {
+			$this->daoCalls[] = [ $user->getId(), $title ];
 			$this->tokens[$title] ??= bin2hex( random_bytes( 16 ) );
 			return $this->tokens[$title];
 		} );
 		$services = $this->getServiceContainer();
 		return new AccessTokenHandler(
-			$services->getTitleFactory(), $this->createNoOpMock( ILoadBalancer::class ), $dao
+			$services->getTitleFactory(), $this->createNoOpMock( ILoadBalancer::class ),
+			$this->createNoOpMock( ActorNormalization::class ), $dao
 		);
 	}
 

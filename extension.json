@@ -57,6 +57,9 @@
 	"AutoloadNamespaces": {
 		"MediaWiki\\Extension\\CollabPads\\": "src/"
 	},
+	"AutoloadClasses": {
+		"PopulateCollabPadAclTokenActor": "maintenance/PopulateCollabPadAclTokenActor.php"
+	},
 	"TestAutoloadNamespaces": {
 		"MediaWiki\\Extension\\CollabPads\\Tests\\": "tests/phpunit/"
 	},
@@ -107,7 +110,7 @@
 		},
 		"CollabEditAction": {
 			"class": "MediaWiki\\Extension\\CollabPads\\HookHandler\\CollabEditActionHookHandler",
-			"services": [ "NamespaceInfo", "PermissionManager", "DBLoadBalancer" ]
+			"services": [ "NamespaceInfo", "PermissionManager", "DBLoadBalancer", "ActorNormalization" ]
 		},
 		"RecentChangeSave": {
 			"class": "MediaWiki\\Extension\\CollabPads\\HookHandler\\RecentChangeSaveHandler",
@@ -448,12 +451,12 @@
 			"method": "GET",
 			"path": "/collabpads/acl/{pageTitle}/{token}",
 			"class": "MediaWiki\\Extension\\CollabPads\\Api\\Rest\\AccessUserHandler",
-			"services": [ "PermissionManager", "UserFactory", "DBLoadBalancer" ]
+			"services": [ "PermissionManager", "UserFactory", "DBLoadBalancer", "ActorNormalization" ]
 		}, {
 			"method": "POST",
 			"path": "/collabpads/accesstoken/{pageTitle}",
 			"class": "MediaWiki\\Extension\\CollabPads\\Api\\Rest\\AccessTokenHandler",
-			"services": [ "TitleFactory", "DBLoadBalancer" ]
+			"services": [ "TitleFactory", "DBLoadBalancer", "ActorNormalization" ]
 		}, {
 			"path": "/collabpads/session/start/{pageNamespace}/{pageTitle}",
 			"method": "GET",

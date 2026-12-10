@@ -11,6 +11,7 @@ use MediaWiki\Permissions\PermissionManager;
 use MediaWiki\Skin\SkinTemplate;
 use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\Title;
+use MediaWiki\User\ActorNormalization;
 use MediaWiki\User\User;
 use Wikimedia\Rdbms\LoadBalancer;
 
@@ -28,17 +29,23 @@ class CollabEditActionHookHandler implements
 	/** @var LoadBalancer */
 	private $loadBalancer;
 
+	/** @var ActorNormalization */
+	private $actorNormalization;
+
 	/**
 	 * @param NamespaceInfo $namespaceInfo
 	 * @param PermissionManager $permissionManager
 	 * @param LoadBalancer $loadBalancer
+	 * @param ActorNormalization $actorNormalization
 	 */
 	public function __construct(
-		NamespaceInfo $namespaceInfo, PermissionManager $permissionManager, LoadBalancer $loadBalancer
+		NamespaceInfo $namespaceInfo, PermissionManager $permissionManager, LoadBalancer $loadBalancer,
+		ActorNormalization $actorNormalization
 	) {
 		$this->namespaceInfo = $namespaceInfo;
 		$this->permissionManager = $permissionManager;
 		$this->loadBalancer = $loadBalancer;
+		$this->actorNormalization = $actorNormalization;
 	}
 
 	/**
@@ -120,11 +127,10 @@ class CollabEditActionHookHandler implements
 	 * @see \MediaWiki\Extension\CollabPads\Api\Rest\AccessUserHandler::run
 	 */
 	private function makeCollabPadAccessToken( User $user, Title $title ): string {
-		$userId = $user->getId();
 		$titlePrefixedDbKey = $title->getPrefixedDBkey();
 
-		$accessTokenDAO = new CollabPadAccessTokenDAO( $this->loadBalancer );
-		return $accessTokenDAO->getOrCreate( $userId, $titlePrefixedDbKey );
+		$accessTokenDAO = new CollabPadAccessTokenDAO( $this->loadBalancer, $this->actorNormalization );
+		return $accessTokenDAO->getOrCreate( $user, $titlePrefixedDbKey );
 	}
 
 	/**
