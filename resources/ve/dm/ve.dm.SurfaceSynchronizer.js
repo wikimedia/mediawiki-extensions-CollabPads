@@ -83,6 +83,10 @@ ve.dm.SurfaceSynchronizer = function VeDmSurfaceSynchronizer( surface, documentI
 
 	this.authorData = ve.init.platform.sessionStorage.getObject( 've-collab-author' );
 	if ( this.authorData ) {
+		if ( config.realName !== undefined ) {
+			// Cached realName may be stale
+			this.authorData.realName = config.realName;
+		}
 		this.changeAuthor( this.authorData );
 	} else if ( config.defaultName ) {
 		this.changeAuthor( {
