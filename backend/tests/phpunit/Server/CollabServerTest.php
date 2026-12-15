@@ -345,6 +345,31 @@ class CollabServerTest extends TestCase {
 		$this->assertSame( [ 1 ], $b->eventData( 'authorDisconnect' ) );
 	}
 
+	public function testInitDocListsContributorsIncludingAuthorsWhoLeft() {
+		$a = $this->connect( 1 );
+		$this->assertSame( [], $a->eventData( 'initDoc' )[0]['contributors'] );
+		$b = $this->connect( 2 );
+		$this->emit( $a, 'submitChange', [ 'backtrack' => 0, 'change' => $this->insertion( 0, 1, 'abc', 0, 0 ) ] );
+		// A selection-only change does not count
+		$selection = [ 'type' => 'linear', 'range' => [ 'type' => 'range', 'from' => 1, 'to' => 1 ] ];
+		$this->emit( $b, 'submitChange', [ 'backtrack' => 0, 'change' => [
+			'start' => 1, 'transactions' => [], 'selections' => [ 2 => $selection ]
+		] ] );
+		$this->server->onClose( $a );
+
+		$c = $this->connect( 3 );
+		$this->assertSame( [ 'User1' ], $c->eventData( 'initDoc' )[0]['contributors'] );
+
+		// Also after reloading the session from the store
+		$this->server->onClose( $b );
+		$this->server->onClose( $c );
+		$this->writer->flush();
+		$this->now += 120;
+		$this->assertSame( 1, $this->sessions->unloadIdleSessions() );
+		$d = $this->connect( 4 );
+		$this->assertSame( [ 'User1' ], $d->eventData( 'initDoc' )[0]['contributors'] );
+	}
+
 	public function testIdleSessionIsUnloadedAndReloaded() {
 		$a = $this->connect( 1 );
 		$this->emit( $a, 'submitChange', [ 'backtrack' => 0, 'change' => $this->insertion( 0, 1, 'abc', 0, 0 ) ] );

@@ -197,6 +197,7 @@ class SessionManager {
 				$sessionId, $wikiId, $namespace, $title, (string)$row['token'], (int)$row['owner'], $history
 			);
 			$state->authors = $this->store->loadAuthors( $sessionId );
+			$state->contributorIds = array_fill_keys( $this->store->loadContributorIds( $sessionId ), true );
 		} catch ( Throwable $e ) {
 			$this->store->releaseSessions( $this->nodeId, [ $sessionId ] );
 			throw $e;
@@ -285,6 +286,7 @@ class SessionManager {
 			// Selection-only changes are broadcast but not stored
 			return;
 		}
+		$state->contributorIds[$authorId] = true;
 		$this->writer->enqueue( new PendingChange( $state->id, $authorId, $change ) );
 	}
 

@@ -330,6 +330,20 @@ class SqlSessionStore implements ISessionStore {
 	/**
 	 * @inheritDoc
 	 */
+	public function loadContributorIds( int $sessionId ): array {
+		return $this->run( function ( PDO $pdo ) use ( $sessionId ) {
+			// Every change row holds the transactions of one author
+			$stmt = $pdo->prepare(
+				'SELECT DISTINCT cpc_author FROM ' . $this->t( 'change' ) . ' WHERE cpc_session = ?'
+			);
+			$stmt->execute( [ $sessionId ] );
+			return array_map( 'intval', $stmt->fetchAll( PDO::FETCH_COLUMN ) );
+		} );
+	}
+
+	/**
+	 * @inheritDoc
+	 */
 	public function getChangeStartAtOrBefore( int $sessionId, int $position ): int {
 		return $this->run( function ( PDO $pdo ) use ( $sessionId, $position ) {
 			$stmt = $pdo->prepare(

@@ -169,6 +169,13 @@ class InMemorySessionStore implements ISessionStore {
 	/**
 	 * @inheritDoc
 	 */
+	public function loadContributorIds( int $sessionId ): array {
+		return array_values( array_unique( array_column( $this->changes[$sessionId] ?? [], 1 ) ) );
+	}
+
+	/**
+	 * @inheritDoc
+	 */
 	public function getChangeStartAtOrBefore( int $sessionId, int $position ): int {
 		$start = 0;
 		foreach ( array_keys( $this->changes[$sessionId] ?? [] ) as $seq ) {
