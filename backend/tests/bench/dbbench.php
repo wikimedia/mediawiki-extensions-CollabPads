@@ -32,6 +32,7 @@ $config = DbConfig::fromArray( [
 	'db-user' => getenv( 'COLLABPADS_TEST_DB_USER' ),
 	'db-password' => getenv( 'COLLABPADS_TEST_DB_PASSWORD' ),
 	'db-prefix' => 'bench_',
+	'db-schema' => 'public',
 ] );
 $pdo = ConnectionFactory::create( $config );
 foreach ( [ 'session', 'author', 'change', 'schema' ] as $table ) {

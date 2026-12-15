@@ -54,6 +54,7 @@ interface ISessionStore {
 	/**
 	 * @param int $sessionId
 	 * @param AuthorState $author
+	 * @throws PermanentWriteException If retrying can not succeed (invalid data)
 	 */
 	public function updateAuthor( int $sessionId, AuthorState $author ): void;
 
@@ -86,8 +87,11 @@ interface ISessionStore {
 	 * Append changes to the log in one transaction
 	 *
 	 * @param PendingChange[] $changes
+	 * @param string|null $nodeId If given, write only if this node holds all sessions (fencing)
+	 * @throws PermanentWriteException If retrying can not succeed (conflicting or invalid
+	 *  data, session owned by another node)
 	 */
-	public function appendChanges( array $changes ): void;
+	public function appendChanges( array $changes, ?string $nodeId = null ): void;
 
 	/**
 	 * Take or renew ownership of a session for this node

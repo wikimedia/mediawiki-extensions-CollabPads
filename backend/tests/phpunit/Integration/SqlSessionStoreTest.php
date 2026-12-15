@@ -10,9 +10,9 @@ use MediaWiki\Extension\CollabPads\Backend\Model\Store;
 use MediaWiki\Extension\CollabPads\Backend\Model\Transaction;
 use MediaWiki\Extension\CollabPads\Backend\Session\AuthorState;
 use MediaWiki\Extension\CollabPads\Backend\Storage\PendingChange;
+use MediaWiki\Extension\CollabPads\Backend\Storage\PermanentWriteException;
 use MediaWiki\Extension\CollabPads\Backend\Storage\SqlSessionStore;
 use PDO;
-use PDOException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use RuntimeException;
@@ -40,13 +40,21 @@ class SqlSessionStoreTest extends TestCase {
 	/** @var int */
 	private int $now = 1700000000;
 
+	/** PostgreSQL: tables go into this schema, not the default "public" */
+	private const PG_SCHEMA = 'collabpads_test';
+
 	protected function setUp(): void {
 		parent::setUp();
 		$type = getenv( 'COLLABPADS_TEST_DB_TYPE' );
 		if ( !$type ) {
 			$this->markTestSkipped( 'COLLABPADS_TEST_DB_TYPE not set' );
 		}
+		if ( $type === DbConfig::TYPE_POSTGRES ) {
+			// The schema belongs to the wiki; the backend does not create it
+			$this->rawPdo()->exec( 'CREATE SCHEMA IF NOT EXISTS ' . self::PG_SCHEMA );
+		}
 		$this->config = DbConfig::fromArray( [
+			'db-schema' => self::PG_SCHEMA,
 			'db-type' => $type,
 			'db-host' => getenv( 'COLLABPADS_TEST_DB_HOST' ),
 			'db-port' => (int)getenv( 'COLLABPADS_TEST_DB_PORT' ),
@@ -68,6 +76,16 @@ class SqlSessionStoreTest extends TestCase {
 			$this->dropTables();
 		}
 		parent::tearDown();
+	}
+
+	/**
+	 * @return PDO Connection without the backend's session setup
+	 */
+	private function rawPdo(): PDO {
+		$dsn = sprintf( 'pgsql:host=%s;port=%d;dbname=%s', getenv( 'COLLABPADS_TEST_DB_HOST' ),
+			(int)getenv( 'COLLABPADS_TEST_DB_PORT' ) ?: 5432, getenv( 'COLLABPADS_TEST_DB_NAME' ) );
+		return new PDO( $dsn, getenv( 'COLLABPADS_TEST_DB_USER' ), getenv( 'COLLABPADS_TEST_DB_PASSWORD' ),
+			[ PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION ] );
 	}
 
 	private function dropTables(): void {
@@ -102,7 +120,32 @@ class SqlSessionStoreTest extends TestCase {
 		$versions = $this->pdo->query(
 			'SELECT version FROM ' . $this->config->table( 'collabpadsbackend_schema' )
 		)->fetchAll( PDO::FETCH_COLUMN );
-		$this->assertSame( [ 1 ], array_map( 'intval', $versions ) );
+		$expected = $this->config->type === DbConfig::TYPE_MYSQL ? [ 1, 2 ] : [ 1 ];
+		$this->assertSame( $expected, array_map( 'intval', $versions ) );
+	}
+
+	public function testPostgresTablesAreInConfiguredSchema() {
+		if ( $this->config->type !== DbConfig::TYPE_POSTGRES ) {
+			$this->markTestSkipped( 'PostgreSQL only' );
+		}
+		$stmt = $this->rawPdo()->prepare(
+			'SELECT table_schema FROM information_schema.tables WHERE table_name = ?'
+		);
+		$stmt->execute( [ $this->config->table( 'collabpadsbackend_change' ) ] );
+		$this->assertSame( [ self::PG_SCHEMA ], $stmt->fetchAll( PDO::FETCH_COLUMN ) );
+
+		$missing = DbConfig::fromArray( [
+			'db-type' => 'postgres',
+			'db-host' => $this->config->host,
+			'db-port' => $this->config->port,
+			'db-name' => $this->config->name,
+			'db-user' => $this->config->user,
+			'db-password' => $this->config->password,
+			'db-schema' => 'no_such_schema',
+		] );
+		$this->expectException( RuntimeException::class );
+		$this->expectExceptionMessage( 'no_such_schema' );
+		ConnectionFactory::create( $missing );
 	}
 
 	public function testSessionLifecycle() {
@@ -192,7 +235,7 @@ class SqlSessionStoreTest extends TestCase {
 		$this->store->appendChanges( $batch );
 		$this->assertSame( 3, $this->store->getHistoryLength( $id ) );
 
-		$this->expectException( PDOException::class );
+		$this->expectException( PermanentWriteException::class );
 		$this->store->appendChanges( [ $this->pending( $id, 1, 1 ) ] );
 	}
 
@@ -202,7 +245,7 @@ class SqlSessionStoreTest extends TestCase {
 		try {
 			$this->store->appendChanges( [ $this->pending( $id, 0 ), $this->pending( $id, 1, 2 ) ] );
 			$this->fail( 'Expected duplicate key error' );
-		} catch ( PDOException $e ) {
+		} catch ( PermanentWriteException $e ) {
 			$this->assertNotNull( $e );
 		}
 		// Nothing of the failed batch was written
@@ -210,6 +253,28 @@ class SqlSessionStoreTest extends TestCase {
 		$this->expectException( RuntimeException::class );
 		// Gap at 0
 		$this->store->loadHistory( $id );
+	}
+
+	public function testWritesAreFencedByLease() {
+		$id = (int)$this->store->createSession( '/w', 0, 'P', 't', 1 )['id'];
+		$this->store->claimSession( $id, 'node1', 30 );
+		$this->store->appendChanges( [ $this->pending( $id, 0 ) ], 'node1' );
+		$this->now += 31;
+		$this->store->claimSession( $id, 'node2', 30 );
+		try {
+			$this->store->appendChanges( [ $this->pending( $id, 1 ) ], 'node1' );
+			$this->fail( 'Expected fencing error' );
+		} catch ( PermanentWriteException $e ) {
+			$this->assertSame( [ $id ], $e->getSessionIds() );
+		}
+		$this->assertSame( 1, $this->store->getHistoryLength( $id ) );
+	}
+
+	public function testLongPageTitle() {
+		// Percent-encoded multi-byte title, as returned by Title::getPartialURL()
+		$title = str_repeat( '%D0%96', 127 );
+		$id = (int)$this->store->createSession( '/w', 0, $title, 't', 1 )['id'];
+		$this->assertSame( $id, $this->store->findSession( '/w', 0, $title )['id'] );
 	}
 
 	public function testLargeBatchIsSplit() {

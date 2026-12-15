@@ -14,7 +14,8 @@ $httpClientOptions = json_decode( (string)$env( 'HTTP_CLIENT_OPTIONS', '{}' ), t
 
 return [
 	'server-id' => $env( 'SERVER_ID', 'mediawiki-collabpads-backend' ),
-	'node-id' => $env( 'NODE_ID', gethostname() ),
+	// Falls back to the host name, which changes when the container is recreated
+	'node-id' => $env( 'NODE_ID' ),
 	'ping-interval' => (int)$env( 'PING_INTERVAL', 25000 ),
 	'ping-timeout' => (int)$env( 'PING_TIMEOUT', 5000 ),
 	'port' => (int)$env( 'PORT', 80 ),
@@ -31,6 +32,7 @@ return [
 	'db-user' => $env( 'DB_USER', '' ),
 	'db-password' => $env( 'DB_PASSWORD', '' ),
 	'db-prefix' => $env( 'DB_PREFIX', '' ),
+	'db-schema' => $env( 'DB_SCHEMA', '' ),
 
 	'flush-interval-ms' => (int)$env( 'FLUSH_INTERVAL_MS', 100 ),
 	'lease-seconds' => (int)$env( 'LEASE_SECONDS', 30 ),

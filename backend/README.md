@@ -13,8 +13,11 @@ Design decisions are recorded in [../docs/adr](../docs/adr).
 - A session with connected users is held in memory by one backend node, which owns it through a
   lease in the database. Changes are rebased in memory (`src/Rebaser.php`, no I/O), broadcast,
   and written to an append-only change log every 100 ms in one transaction (write-behind).
+  Writes are fenced by the lease. If a session's changes can not be written for good, the session
+  is unloaded and its clients reconnect and resynchronise.
 - Data lives in the wiki's database (MySQL/MariaDB or PostgreSQL), in the tables
-  `<prefix>collabpadsbackend_session`, `_author`, `_change` and `_schema`. The backend creates
+  `<prefix>collabpadsbackend_session`, `_author`, `_change` and `_schema` (PostgreSQL: in the
+  configured schema). The backend creates
   and migrates them itself on start (`sql/`).
 - `GET /health` and `GET /metrics` (Prometheus) on a separate port.
 
@@ -46,8 +49,9 @@ All settings come from [ENV variables](./config.docker.php) (example: [sample.en
 | `COLLABPADS_BACKEND_DB_USER`              |                                | Needs `CREATE`/`ALTER` for migrations, unless `MIGRATE_ON_START=0`. |
 | `COLLABPADS_BACKEND_DB_PASSWORD`          |                                | |
 | `COLLABPADS_BACKEND_DB_PREFIX`            |                                | Table prefix, usually the wiki's `$wgDBprefix`. |
+| `COLLABPADS_BACKEND_DB_SCHEMA`            |                                | PostgreSQL only, **required**: schema of the tables, usually the wiki's `$wgDBmwschema` (e.g. `mediawiki`). Must exist (it is not created); case-sensitive. The DB user needs `CREATE` on it for migrations. |
 | `COLLABPADS_BACKEND_MIGRATE_ON_START`     | `1`                            | Create/migrate the tables on start. |
-| `COLLABPADS_BACKEND_NODE_ID`              | host name                      | Unique name of this node; owner of its session leases. |
+| `COLLABPADS_BACKEND_NODE_ID`              | host name                      | Unique name of this node; owner of its session leases. Set a stable value (e.g. `collabpads-1`): a recreated container gets a new host name and, after a crash, can not take over the sessions leased under the old name until the leases expire. |
 | `COLLABPADS_BACKEND_SERVER_ID`            | `mediawiki-collabpads-backend` | Sent to clients on connect. |
 | `COLLABPADS_BACKEND_FLUSH_INTERVAL_MS`    | `100`                          | Write-behind interval of the change log. |
 | `COLLABPADS_BACKEND_LEASE_SECONDS`        | `30`                           | Session lease; another node can take a session over after a crash once it expired. |

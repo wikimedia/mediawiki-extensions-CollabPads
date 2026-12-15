@@ -478,10 +478,11 @@ ve.dm.SurfaceSynchronizer.prototype.changeAuthor = function ( data ) {
 };
 
 ve.dm.SurfaceSynchronizer.prototype.onAuthorDisconnect = function ( authorId ) {
-	const realName = this.authors[ authorId ].realName;
-	const name = realName || this.authors[ authorId ].name;
-	const msg = mw.msg( 'collabpads-author-leave', name, this.authors[ authorId ].name );
-	mw.notify( msg, { type: 'warn' } );
+	const author = this.authors[ authorId ];
+	if ( author ) {
+		const name = author.realName || author.name;
+		mw.notify( mw.msg( 'collabpads-author-leave', name, author.name ), { type: 'warn' } );
+	}
 	delete this.authors[ authorId ];
 	delete this.authorSelections[ authorId ];
 	this.emit( 'authorDisconnect', authorId );
@@ -766,6 +767,9 @@ ve.dm.SurfaceSynchronizer.prototype.reconnect = function () {
 		this.socket.off();
 		this.socket.disconnect();
 		this.openSocket();
+		// Other clients may have been told that this author left; announcing
+		// ourselves again (sent once connected) makes the server tell them we are back
+		this.changeAuthor( {} );
 	} ).catch( () => {
 		this.scheduleReconnect();
 	} );

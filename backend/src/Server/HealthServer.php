@@ -128,7 +128,7 @@ class HealthServer {
 				$name = $group . '_' . strtolower( preg_replace( '/[A-Z]/', '_$0', $key ) );
 				$isCounter = !in_array( $key, [
 					'connections', 'sessions', 'activeAuthors', 'transactionsInMemory', 'historyBytes', 'queued',
-					'lastFlushMs', 'maxFlushMs', 'rebaseMsMax', 'joinMsMax', 'loopLagMsMax'
+					'queuedAuthorUpdates', 'lastFlushMs', 'maxFlushMs', 'rebaseMsMax', 'joinMsMax', 'loopLagMsMax'
 				], true );
 				$add( $name . ( $isCounter ? '_total' : '' ), $value, $isCounter ? 'counter' : 'gauge' );
 			}

@@ -45,7 +45,7 @@ class CollabServerTest extends TestCase {
 		$clock = fn () => $this->now;
 		$this->store = new InMemorySessionStore();
 		$this->store->now = (int)$this->now;
-		$this->writer = new ChangeWriter( $this->store, new NullLogger() );
+		$this->writer = new ChangeWriter( $this->store, new NullLogger(), 'node1' );
 		$this->sessions = new SessionManager( $this->store, $this->writer, new NullLogger(), [
 			'nodeId' => 'node1', 'historyMemoryLimit' => $historyMemoryLimit, 'clock' => $clock,
 		] );
@@ -241,6 +241,9 @@ class CollabServerTest extends TestCase {
 		$change = $a->eventData( 'authorChange' )[0];
 		$this->assertSame( 2, $change['authorId'] );
 		$this->assertSame( [ 'name' => 'User2', 'realName' => 'Bee', 'color' => 'ff0000' ], $change['authorData'] );
+		// Written behind, not while handling the message
+		$this->assertSame( 0, $this->store->updateAuthorCalls );
+		$this->writer->flush();
 		$this->assertSame( 'ff0000', $this->store->authors[1][2][2] );
 
 		$this->emit( $b, 'changeAuthor', [ 'color' => 'url(javascript:alert(1))' ] );
@@ -300,6 +303,34 @@ class CollabServerTest extends TestCase {
 
 		$c = $this->connect( 3 );
 		$this->assertSame( [], $c->eventData( 'initDoc' )[0]['history']['transactions'] );
+	}
+
+	public function testFailedDeleteKeepsSession() {
+		$a = $this->connect( 1 );
+		$b = $this->connect( 2 );
+		$this->emit( $a, 'submitChange', [ 'backtrack' => 0, 'change' => $this->insertion( 0, 1, 'abc', 0, 0 ) ] );
+		$this->store->failDeletes = true;
+		$this->emit( $a, 'deleteSession' );
+		$this->assertSame( [], $a->eventData( 'deleteSession' ) );
+		$this->assertSame( [], $b->eventData( 'deleteSession' ) );
+		$this->assertSame( 1, $this->writer->getQueueLength() );
+
+		$this->emit( $a, 'submitChange', [ 'backtrack' => 0, 'change' => $this->insertion( 1, 1, 'd', 3, 3 ) ] );
+		$this->assertCount( 2, $b->eventData( 'newChange' ) );
+		$this->writer->flush();
+		$this->assertSame( [ 0, 1 ], array_keys( $this->store->changes[1] ) );
+	}
+
+	public function testUnwritableChangesCloseSession() {
+		$a = $this->connect( 1 );
+		$this->emit( $a, 'submitChange', [ 'backtrack' => 0, 'change' => $this->insertion( 0, 1, 'abc', 0, 0 ) ] );
+		// Conflicting row, e.g. written by another node
+		$this->store->changes[1][0] = [ 1, 1, '{}' ];
+		$this->assertFalse( $this->writer->flush() );
+		$this->assertTrue( $a->closed );
+		$this->assertNull( $this->sessions->getSession( 1 ) );
+		$this->assertNull( $this->store->sessions[1]['node'] );
+		$this->assertSame( 1, $this->sessions->getStats()['sessionsFailed'] );
 	}
 
 	public function testStaleConnectionsAreClosed() {
