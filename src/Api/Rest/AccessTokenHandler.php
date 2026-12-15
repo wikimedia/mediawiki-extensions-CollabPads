@@ -57,6 +57,10 @@ class AccessTokenHandler extends SimpleHandler {
 			throw new HttpException( 'Invalid page title', 400 );
 		}
 		$authority = $this->getAuthority();
+		if ( !$authority->isNamed() ) {
+			// Anonymous users and temporary accounts, see docs/adr/006
+			throw new HttpException( 'Collaborative editing needs a user account', 403 );
+		}
 		if ( !$authority->definitelyCan( 'read', $title ) || !$authority->definitelyCan( 'edit', $title ) ) {
 			throw new HttpException( 'Permission denied', 403 );
 		}

@@ -81,6 +81,23 @@ class AccessTokenHandlerTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( [], $this->daoCalls );
 	}
 
+	public static function provideAuthoritiesWithoutUserAccount(): array {
+		return [
+			'anonymous' => [ 'mockAnonUltimateAuthority' ],
+			'temporary account' => [ 'mockTempUltimateAuthority' ],
+		];
+	}
+
+	/**
+	 * @dataProvider provideAuthoritiesWithoutUserAccount
+	 */
+	public function testDeniesUsersWithoutAccount( string $mockAuthority ): void {
+		// Even with all rights
+		$e = $this->executeForException( 'CollabPads test', $this->$mockAuthority() );
+		$this->assertSame( 403, $e->getCode() );
+		$this->assertSame( [], $this->daoCalls );
+	}
+
 	public function testRejectsInvalidTitles(): void {
 		$e = $this->executeForException( 'Special:', $this->mockRegisteredUltimateAuthority() );
 		$this->assertSame( 400, $e->getCode() );

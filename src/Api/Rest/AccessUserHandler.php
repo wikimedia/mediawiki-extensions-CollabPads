@@ -86,7 +86,9 @@ class AccessUserHandler extends SimpleHandler {
 		$this->logger->debug( "User ID - {$user->getId()}" );
 
 		if (
-			$this->permissionManager->userCan( 'read', $user, $pageTitle )
+			// Also refuses unknown tokens, which resolve to an anonymous user. See docs/adr/006
+			$user->isNamed()
+			&& $this->permissionManager->userCan( 'read', $user, $pageTitle )
 			&& $this->permissionManager->userCan( 'edit', $user, $pageTitle )
 		) {
 			// Drop "access token" after giving access, they are just for one-time usage

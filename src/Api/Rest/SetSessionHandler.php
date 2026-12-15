@@ -11,6 +11,7 @@ class SetSessionHandler extends CollabSessionHandlerBase {
 	 * @return Response
 	 */
 	public function run() {
+		$this->requireNamedUser();
 		$request = $this->getRequest();
 		$user = RequestContext::getMain()->getUser();
 

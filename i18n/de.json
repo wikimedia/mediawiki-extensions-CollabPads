@@ -71,5 +71,7 @@
 	"collabpads-connection-restored": "Die Verbindung zum Kollaborationsserver wurde wiederhergestellt.",
 	"collabpads-connection-failed": "Die Verbindung zum Kollaborationsserver konnte nicht wiederhergestellt werden. Laden Sie die Seite neu, um weiterzuarbeiten. Änderungen seit dem Verbindungsabbruch gehen dabei möglicherweise verloren.",
 	"collabpads-out-of-sync-title": "Nicht synchron",
-	"collabpads-reload-button": "Seite neu laden"
+	"collabpads-reload-button": "Seite neu laden",
+	"collabpads-login-required-text": "Gemeinsames Bearbeiten ist nur mit einem Benutzerkonto möglich. Bitte [[Special:UserLogin|{{#FORMAL:melde dich|melden Sie sich}} an]].",
+	"collabpads-login-required-text-for-temp-user": "Gemeinsames Bearbeiten ist nur mit einem Benutzerkonto möglich. Bitte [[Special:CreateAccount|{{#FORMAL:erstelle|erstellen Sie}} ein Benutzerkonto]] oder [[Special:UserLogin|{{#FORMAL:melde dich|melden Sie sich}} an]]."
 }

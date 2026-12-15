@@ -8,6 +8,7 @@ class DeleteSessionHandler extends CollabSessionHandlerBase {
 
 	/** @inheritDoc */
 	public function run() {
+		$this->requireNamedUser();
 		$params = $this->getValidatedParams();
 		$pageNamespace = $params['pageNamespace'];
 		$pageTitle = $this->unmaskPageTitle( $params['pageTitle'] );
