@@ -41,4 +41,4 @@ with the history length.
   database core; MariaDB 11.8 took ~170,000 changes/s in batched flushes in the benchmark.
 - The backend needs `CREATE`/`ALTER` rights for its migrations, or the migrations have to be
   run by an administrator with `MIGRATE_ON_START=0`.
-- Existing MongoDB data has to be migrated (Phase 2 of ERM52134).
+- Existing MongoDB data has to be migrated (Phase 2 of ERM52134, see ADR 005).

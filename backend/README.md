@@ -70,6 +70,41 @@ in the load tests; see the Phase 1 report of ERM52134. Running more nodes requir
 lease (e.g. route by the `docName` query parameter). A node refuses sessions that another node
 holds.
 
+## Migrating from MongoDB
+Versions before this one stored their sessions in MongoDB. A session holds the unsaved edits
+of a page until it is saved or ended, so open sessions must be migrated when upgrading. The
+image contains an importer for the output of `mongoexport`, which the MongoDB image ships;
+the backend needs no MongoDB driver for it.
+
+1. Stop the old backend, so that nothing writes to MongoDB anymore. Keep MongoDB running.
+2. Validate the data (writes nothing; container names as in the BlueSpice stack):
+   ```bash
+   docker exec collabpads-database mongoexport --quiet --db collabpads --collection sessions \
+     | docker exec -i collabpads php maintenance/importFromMongo.php --dry-run
+   ```
+3. Import: the same command without `--dry-run`.
+4. When users can open their sessions again, remove the MongoDB service and its volume.
+
+- Use the old `COLLABPADS_BACKEND_MONGO_DB_NAME` as `--db` (default `collabpads`). If MongoDB
+  needs authentication, add `--uri 'mongodb://<user>:<password>@localhost/?authSource=admin'`
+  (or `--username`, `--password`, `--authenticationDatabase`) to `mongoexport`.
+- The importer migrates the history and the authors of each session; selections and
+  connections are transient. Author IDs are kept.
+- It never overwrites: a page that already has a session in SQL is skipped. Running it again
+  is safe, and a session whose import failed is removed again, so it can be retried.
+- The new backend may already be running: the importer holds each session's lease while it
+  writes it, so a backend does not load a half-imported session.
+- It validates each history (every change must fit the document that the previous changes
+  produce) and fails the session otherwise.
+- It repairs characters outside the BMP (e.g. emoji) that the old backend stored as one item
+  plus a padding item, which showed other users an extra space or wrong character.
+- Sessions of very old versions have no wiki script path; pass the script path of their wiki
+  with `--default-script-path=/w`. Sessions without changes are skipped.
+- Each session is reported on stdout; the exit code is 1 if a session failed.
+- To keep a copy, save the export to a file and import it with
+  `docker exec -i collabpads php maintenance/importFromMongo.php < sessions.ndjson`.
+  It contains unsaved page content: treat it as confidential and delete it afterwards.
+
 ## Tests
 
 ```bash
