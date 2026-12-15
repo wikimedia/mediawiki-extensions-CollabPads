@@ -37,6 +37,9 @@ class SessionState {
 	/** @var AuthorState[] authorId => author */
 	public array $authors = [];
 
+	/** @var true[] authorId => true for every author who changed the document */
+	public array $contributorIds = [];
+
 	/** @var int Number of transactions already written to the database */
 	public int $persistedLength = 0;
 

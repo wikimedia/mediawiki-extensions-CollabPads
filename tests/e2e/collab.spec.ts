@@ -210,5 +210,21 @@ test.describe( 'CollabPads', () => {
 		await typeInParagraph( a, 2, ' after' );
 		await expectConvergence( editors, [ ` online ${ marker } after` ] );
 		expectNoSyncErrors( editors );
+
+		// Both are credited as contributors, also by the reconnected client
+		const credited = ( editor: Editor ): Promise<string[]> => editor.page.evaluate( () => ( window as any ).ve.init.target
+			.getSurface().getModel().synchronizer.getAuthorsSinceLastChange().slice().sort() );
+		const both = [ users[ 0 ], users[ 1 ] ].sort();
+		expect( await credited( a ) ).toEqual( both );
+		expect( await credited( b ) ).toEqual( both );
+
+		// A user who joins after A left credits A too, but not themselves before editing
+		if ( users.length > 2 ) {
+			await a.context.close();
+			editors.splice( editors.indexOf( a ), 1 );
+			const c = await openEditor( browser, users[ 2 ], title );
+			editors.push( c );
+			expect( await credited( c ) ).toEqual( both );
+		}
 	} );
 } );

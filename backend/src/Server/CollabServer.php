@@ -285,9 +285,18 @@ class CollabServer implements MessageComponentInterface {
 		foreach ( $state->authors as $id => $author ) {
 			$authors[$id] = $author->getPublicData();
 		}
+		// Names of everyone who changed the document, including authors who left;
+		// credited as revision participants on save
+		$contributors = [];
+		foreach ( array_keys( $state->contributorIds ) as $id ) {
+			if ( isset( $state->authors[$id] ) ) {
+				$contributors[] = $state->authors[$id]->name;
+			}
+		}
 		// The history is assembled from JSON strings, without deserializing it
 		return Protocol::event( 'initDoc', '{"history":' . $this->sessions->getFullHistoryJson( $state ) .
-			',"authors":' . JsonCodec::encode( $authors ?: (object)[] ) . '}' );
+			',"authors":' . JsonCodec::encode( $authors ?: (object)[] ) .
+			',"contributors":' . JsonCodec::encode( $contributors ) . '}' );
 	}
 
 	/**

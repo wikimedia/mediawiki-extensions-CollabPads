@@ -75,6 +75,12 @@ interface ISessionStore {
 	public function getHistoryLength( int $sessionId ): int;
 
 	/**
+	 * @param int $sessionId
+	 * @return int[] IDs of the authors who have stored changes in the session
+	 */
+	public function loadContributorIds( int $sessionId ): array;
+
+	/**
 	 * Find the start of the stored change that contains history position $position
 	 *
 	 * @param int $sessionId

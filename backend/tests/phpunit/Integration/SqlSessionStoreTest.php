@@ -343,4 +343,15 @@ class SqlSessionStoreTest extends TestCase {
 		$this->store->appendChanges( [ $this->pending( $id, 0 ) ] );
 		$this->assertSame( 1, $this->store->getHistoryLength( $id ) );
 	}
+
+	public function testLoadContributorIds() {
+		$id = (int)$this->store->createSession( '/w', 0, 'Contributors', 'abc', 1 )['id'];
+		$this->assertSame( [], $this->store->loadContributorIds( $id ) );
+		$rows = [ $this->pending( $id, 0 ), $this->pending( $id, 1 ), $this->pending( $id, 2 ) ];
+		$rows[1]->authorId = 5;
+		$this->store->appendChanges( $rows );
+		$ids = $this->store->loadContributorIds( $id );
+		sort( $ids );
+		$this->assertSame( [ 1, 5 ], $ids );
+	}
 }

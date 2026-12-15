@@ -383,7 +383,7 @@ ve.dm.SurfaceSynchronizer.prototype.onSurfaceHistory = function () {
 	// TODO deal with staged transactions somehow
 	this.applyNewSelections( this.authorSelections, change );
 	this.submitChangeThrottled();
-	this.updateAuthorsSinceLastChange();
+	this.updateAuthorsSinceLastChange( change.transactions );
 };
 
 /**
@@ -575,6 +575,7 @@ ve.dm.SurfaceSynchronizer.prototype.loadSessionKey = function () {
  * @param {Object} data
  * @param {Object} data.history Serialized change representing the server's history
  * @param {Object} data.authors Object mapping author IDs to author data objects (name/color)
+ * @param {string[]} [data.contributors] Names of everyone who changed the document, including authors who left
  * @fires initDoc
  */
 ve.dm.SurfaceSynchronizer.prototype.onInitDoc = function ( data ) {
@@ -608,7 +609,7 @@ ve.dm.SurfaceSynchronizer.prototype.onInitDoc = function ( data ) {
 	this.initialized = true;
 	this.synchronized = true;
 	this.submitChangeThrottled();
-	this.updateAuthorsSinceLastChange();
+	this.addAuthorsSinceLastSave( data.contributors || [] );
 };
 
 /**
@@ -641,9 +642,7 @@ ve.dm.SurfaceSynchronizer.prototype.onNewChange = function ( serializedChange ) 
 	}
 	// Schedule submission of unsent local changes, if any
 	this.submitChangeThrottled();
-	if ( change.transactions && change.transactions.length ) {
-		this.updateAuthorsSinceLastChange();
-	}
+	this.updateAuthorsSinceLastChange( change.transactions );
 };
 
 /**
@@ -711,7 +710,8 @@ ve.dm.SurfaceSynchronizer.prototype.resynchronize = function ( data ) {
 	this.synchronized = true;
 	this.reconnectAttempts = 0;
 	mw.notify( mw.msg( 'collabpads-connection-restored' ), { tag: 'collabpads-connection', type: 'success' } );
-	this.updateAuthorsSinceLastChange();
+	// Includes the authors of the missed changes
+	this.addAuthorsSinceLastSave( data.contributors || [] );
 	this.submitChangeThrottled();
 };
 
@@ -807,11 +807,25 @@ ve.dm.SurfaceSynchronizer.prototype.showReloadDialog = function ( message ) {
 	} );
 };
 
-ve.dm.SurfaceSynchronizer.prototype.updateAuthorsSinceLastChange = function () {
-	for ( const authorId in this.authors ) {
-		const authorName = this.authors[ authorId ].name;
-		if ( !this.authorsSinceLastSave.includes( authorName ) ) {
-			this.authorsSinceLastSave.push( authorName );
+/**
+ * Credit the authors of the given transactions
+ *
+ * @param {ve.dm.Transaction[]} transactions
+ */
+ve.dm.SurfaceSynchronizer.prototype.updateAuthorsSinceLastChange = function ( transactions ) {
+	this.addAuthorsSinceLastSave( transactions
+		.filter( ( tx ) => this.authors[ tx.authorId ] )
+		.map( ( tx ) => this.authors[ tx.authorId ].name )
+	);
+};
+
+/**
+ * @param {string[]} names
+ */
+ve.dm.SurfaceSynchronizer.prototype.addAuthorsSinceLastSave = function ( names ) {
+	for ( const name of names ) {
+		if ( !this.authorsSinceLastSave.includes( name ) ) {
+			this.authorsSinceLastSave.push( name );
 		}
 	}
 };
