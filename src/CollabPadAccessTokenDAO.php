@@ -54,6 +54,20 @@ class CollabPadAccessTokenDAO {
 	}
 
 	/**
+	 * Get the unused token of the user for the title, or create one
+	 *
+	 * There may be a token that was created but never used, for example if the
+	 * user left the page before connecting to the session.
+	 *
+	 * @param int $userId
+	 * @param string $titlePrefixedDbKey
+	 * @return string
+	 */
+	public function getOrCreate( int $userId, string $titlePrefixedDbKey ): string {
+		return $this->get( $userId, $titlePrefixedDbKey ) ?: $this->create( $userId, $titlePrefixedDbKey );
+	}
+
+	/**
 	 * Gets "access token" in case if it already exists in DB
 	 *
 	 * @param int $userId

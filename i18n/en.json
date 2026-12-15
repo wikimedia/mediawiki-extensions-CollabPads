@@ -62,5 +62,10 @@
 	"collabpads-session-ended-title": "Session ended",
 	"collabpads-session-ended-message": "The session has been ended.",
 	"collabpads-invalid-initialization-dialog-title": "Initialization failed",
-	"collabpads-invalid-initialization-dialog-message": "This page contains content that cannot be edited using the collaborative editor. Session failed to start"
+	"collabpads-invalid-initialization-dialog-message": "This page contains content that cannot be edited using the collaborative editor. Session failed to start",
+	"collabpads-connection-lost": "The connection to the collaboration server was lost. Reconnecting…",
+	"collabpads-connection-restored": "The connection to the collaboration server was restored.",
+	"collabpads-connection-failed": "The connection to the collaboration server could not be restored. Reload the page to continue editing. Changes made since the connection was lost may be lost.",
+	"collabpads-out-of-sync-title": "Out of sync",
+	"collabpads-reload-button": "Reload page"
 }

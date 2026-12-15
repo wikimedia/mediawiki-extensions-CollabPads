@@ -61,14 +61,29 @@
 
 		// TODO: Create the correct model surface type (ve.ui.Surface#createModel)
 		const surfaceModel = new ve.dm.Surface( ve.dm.converter.getModelFromDom( ve.createDocumentFromHtml( '' ) ) );
-		surfaceModel.createSynchronizer(
-			`${ mw.config.get( 'wgScriptPath' ) }|${ accessToken }|${ importTitle }`,
-			{
-				server: uri,
-				defaultName: username,
-				realName: realName
+		const makeDocumentId = ( token ) => `${ mw.config.get( 'wgScriptPath' ) }|${ token }|${ importTitle }`;
+		surfaceModel.createSynchronizer( makeDocumentId( accessToken ), {
+			server: uri,
+			defaultName: username,
+			realName: realName,
+			// A one-time access token for reconnecting after the connection was lost
+			renewDocumentId: async () => {
+				const response = await fetch(
+					mw.util.wikiScript( 'rest' ) + '/collabpads/accesstoken/' +
+						encodeURIComponent( importTitle.getPrefixedDb().replace( /\//g, '|' ) ),
+					{
+						method: 'POST',
+						credentials: 'same-origin',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify( { token: mw.user.tokens.get( 'csrfToken' ) } )
+					}
+				);
+				if ( !response.ok ) {
+					throw new Error( 'Could not get an access token: HTTP ' + response.status );
+				}
+				return makeDocumentId( ( await response.json() ).token );
 			}
-		);
+		} );
 
 		dummySurface.createProgress( Promise.resolve(), ve.msg( 'visualeditor-rebase-client-connecting' ), true );
 
@@ -94,6 +109,7 @@
 							await handleInitialisation( target, surfaceModel, pageExists, importTitle );
 							selectFirstContentOffset( surfaceModel );
 						} catch ( e ) {
+							mw.log.error( e );
 							surfaceModel.synchronizer.initFailed();
 						}
 					} );

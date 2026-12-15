@@ -111,6 +111,16 @@ ve.dm.RebaseClient.prototype.setAuthorId = function ( authorId ) {
 };
 
 /**
+ * Handle a state from which the client cannot recover by itself, i.e. its
+ * history does not fit the server's history any more
+ *
+ * @param {Error} error
+ */
+ve.dm.RebaseClient.prototype.onOutOfSync = function ( error ) {
+	throw error;
+};
+
+/**
  * Submit all outstanding changes
  *
  * This will submit all transactions that exist in local history but have not been broadcast
@@ -164,25 +174,12 @@ ve.dm.RebaseClient.prototype.acceptChange = function ( change ) {
 	) {
 		uncommitted = this.getChangeSince( this.commitLength, false );
 		try {
-			// Experimental, allow client-side order skipping, as backend sends changes in order
-			if ( change.start !== uncommitted.start ) {
-				if ( change.start > uncommitted.start ) {
-					change.start = uncommitted.start;
-				}
-				if ( uncommitted.start > change.start ) {
-					uncommitted.start = change.start;
-				}
-			}
+			// Different starts mean that client and server history are out of sync.
+			// Forcing equal starts (as done here before) only hides that and corrupts
+			// the document, so let rebaseUncommittedChange throw.
 			result = ve.dm.Change.static.rebaseUncommittedChange( change, uncommitted );
 		} catch ( e ) {
-			console.error( e ); // eslint-disable-line no-console
-			// we need to reload the page to recover from this error
-			OO.ui.alert(
-				mw.message( 'collabpads-out-of-sync' ).text()
-			).done( () => {
-				location.reload();
-			} );
-
+			this.onOutOfSync( e );
 			return;
 		}
 		if ( result.rejected ) {
@@ -192,7 +189,10 @@ ve.dm.RebaseClient.prototype.acceptChange = function ( change ) {
 			if ( this.sentLength > result.rejected.start ) {
 				this.backtrack += this.sentLength - result.rejected.start;
 			}
-			this.sentLength = result.rejected.start;
+			// Upstream sets sentLength = rejected.start unconditionally. If the rejected
+			// tail starts within the unsent transactions, that marks unsent transactions
+			// as sent, so they never reach the server and the documents diverge.
+			this.sentLength = Math.min( this.sentLength, result.rejected.start );
 		}
 		// We are already right by definition about our own selection
 		delete result.transposedHistory.selections[ this.getAuthorId() ];
@@ -200,7 +200,7 @@ ve.dm.RebaseClient.prototype.acceptChange = function ( change ) {
 		try {
 			this.applyChange( result.transposedHistory );
 		} catch ( e ) {
-			// Invalid change
+			this.onOutOfSync( e );
 			return;
 		}
 

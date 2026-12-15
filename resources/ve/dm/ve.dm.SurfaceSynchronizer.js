@@ -18,6 +18,9 @@
  * @param {Object} [config] Configuration options
  * @cfg {string} [server] IO server
  * @cfg {string} [defaultName] Default username
+ * @cfg {Function} [renewDocumentId] Returns a promise of a new document ID (with a new
+ *  one-time access token), used to reconnect after the connection was lost. Without it,
+ *  the user is asked to reload the page.
  */
 ve.dm.SurfaceSynchronizer = function VeDmSurfaceSynchronizer( surface, documentId, config ) {
 	config = config || {};
@@ -46,32 +49,18 @@ ve.dm.SurfaceSynchronizer = function VeDmSurfaceSynchronizer( surface, documentI
 	this.loadSessionKey();
 	this.paused = false;
 	this.disconnectedOnPageHide = false;
+	this.server = config.server;
+	this.renewDocumentId = config.renewDocumentId || null;
+	// Whether the socket is connected and the document synchronized
+	this.synchronized = false;
+	// Whether we closed the connection on purpose (no reconnect)
+	this.closing = false;
+	// Whether the client was found out of sync (no reconnect)
+	this.outOfSync = false;
+	this.reconnectAttempts = 0;
+	this.reconnectTimer = null;
 
-	// SocketIO events
-	const pathParts = config.server.split( '/' );
-	const uri = pathParts[ 2 ];
-	const path = '/' + pathParts.slice( 3 ).join( '/' );
-	const options = {
-		path: path,
-		query: {
-			docName: this.documentId,
-			authorId: this.getAuthorId() || '',
-			token: this.token || ''
-		},
-		transports: [ 'websocket' ]
-	};
-	this.socket = io( uri, options );
-	this.socket.on( 'registered', this.onRegistered.bind( this ) );
-	this.socket.on( 'initDoc', this.onInitDoc.bind( this ) );
-	this.socket.on( 'newChange', this.onNewChange.bind( this ) );
-	this.socket.on( 'authorChange', this.onAuthorChange.bind( this ) );
-	this.socket.on( 'authorDisconnect', this.onAuthorDisconnect.bind( this ) );
-	this.socket.on( 'alreadyLoggedIn', this.alreadyLogedIn.bind( this ) );
-	this.socket.on( 'saveRevision', this.onSaveRevision.bind( this ) );
-	this.socket.on( 'deleteSession', this.onDeleteSession.bind( this ) );
-	// Bug fix: wire the built-in Socket.IO disconnect event so the client
-	// reacts to dropped connections and can re-sync on reconnect.
-	this.socket.on( 'disconnect', this.onDisconnect.bind( this ) );
+	this.openSocket();
 
 	// Browsers may freeze the page (e.g. back/forward cache) without closing the
 	// WebSocket, so the server keeps treating this author as connected and rejects
@@ -144,12 +133,57 @@ OO.mixinClass( ve.dm.SurfaceSynchronizer, ve.dm.RebaseClient );
 /* Methods */
 
 /**
+ * Open the connection to the server
+ *
+ * Socket.IO's own reconnection is disabled: the one-time access token in the
+ * document ID is used up, so every connection needs a new one (see #reconnect).
+ */
+ve.dm.SurfaceSynchronizer.prototype.openSocket = function () {
+	const pathParts = this.server.split( '/' );
+	const uri = pathParts[ 2 ];
+	const path = '/' + pathParts.slice( 3 ).join( '/' );
+	const options = {
+		path: path,
+		query: {
+			docName: this.documentId,
+			authorId: this.getAuthorId() || '',
+			token: this.token || ''
+		},
+		transports: [ 'websocket' ],
+		reconnection: false,
+		forceNew: true
+	};
+	this.socket = io( uri, options );
+	this.socket.on( 'registered', this.onRegistered.bind( this ) );
+	this.socket.on( 'initDoc', this.onInitDoc.bind( this ) );
+	this.socket.on( 'newChange', this.onNewChange.bind( this ) );
+	this.socket.on( 'authorChange', this.onAuthorChange.bind( this ) );
+	this.socket.on( 'authorDisconnect', this.onAuthorDisconnect.bind( this ) );
+	this.socket.on( 'alreadyLoggedIn', this.alreadyLogedIn.bind( this ) );
+	this.socket.on( 'saveRevision', this.onSaveRevision.bind( this ) );
+	this.socket.on( 'deleteSession', this.onDeleteSession.bind( this ) );
+	this.socket.on( 'disconnect', this.onDisconnect.bind( this ) );
+	// A failed connection attempt (server down, access denied) does not emit "disconnect"
+	this.socket.on( 'connect_error', this.onDisconnect.bind( this, 'connect error' ) );
+	this.socket.on( 'connect_timeout', this.onDisconnect.bind( this, 'connect timeout' ) );
+};
+
+/**
+ * Close the connection on purpose, without reconnecting
+ */
+ve.dm.SurfaceSynchronizer.prototype.closeSocket = function () {
+	this.closing = true;
+	clearTimeout( this.reconnectTimer );
+	this.socket.disconnect();
+};
+
+/**
  * Destroy the synchronizer
  */
 ve.dm.SurfaceSynchronizer.prototype.destroy = function () {
 	window.removeEventListener( 'pagehide', this.onPageHideHandler );
 	window.removeEventListener( 'pageshow', this.onPageShowHandler );
-	this.socket.disconnect();
+	this.closeSocket();
 	this.doc.disconnect( this );
 	this.surface.disconnect( this );
 	this.initialized = false;
@@ -160,7 +194,7 @@ ve.dm.SurfaceSynchronizer.prototype.destroy = function () {
  */
 ve.dm.SurfaceSynchronizer.prototype.onPageHide = function () {
 	this.disconnectedOnPageHide = this.socket.connected;
-	this.socket.disconnect();
+	this.closeSocket();
 };
 
 /**
@@ -230,8 +264,9 @@ ve.dm.SurfaceSynchronizer.prototype.getChangeSince = function ( start, toSubmit 
  * @inheritdoc
  */
 ve.dm.SurfaceSynchronizer.prototype.submitChange = function () {
-	// Prevent submission before initialization is complete
-	if ( !this.initialized ) {
+	// Prevent submission before initialization is complete and while disconnected:
+	// unsent changes are submitted after reconnecting
+	if ( !this.initialized || !this.synchronized ) {
 		return;
 	}
 	// Parent method
@@ -269,6 +304,9 @@ ve.dm.SurfaceSynchronizer.prototype.applyChange = function ( change ) {
 		change.applyTo( this.surface );
 	} catch ( e ) {
 		console.error( e ); // eslint-disable-line no-console
+		// The dialog offers to save or discard; do not also show the out-of-sync dialog
+		this.outOfSync = true;
+		this.closeSocket();
 		this.invalidChange();
 		throw new Error( 'Invalid change' );
 	}
@@ -450,7 +488,7 @@ ve.dm.SurfaceSynchronizer.prototype.onAuthorDisconnect = function ( authorId ) {
 };
 
 ve.dm.SurfaceSynchronizer.prototype.alreadyLogedIn = function () {
-	this.socket.disconnect();
+	this.closeSocket();
 	const windowManager = new OO.ui.WindowManager();
 	$( document.body ).append( windowManager.$element );
 	const messageDialog = new OO.ui.MessageDialog();
@@ -501,7 +539,7 @@ ve.dm.SurfaceSynchronizer.prototype.onSaveRevision = function ( authorId ) {
  */
 ve.dm.SurfaceSynchronizer.prototype.onRegistered = function ( data ) {
 	if ( this.serverId && this.serverId !== data.serverId ) {
-		this.socket.disconnect();
+		this.closeSocket();
 		this.emit( 'wrongDoc' );
 		return;
 	}
@@ -541,7 +579,7 @@ ve.dm.SurfaceSynchronizer.prototype.loadSessionKey = function () {
 ve.dm.SurfaceSynchronizer.prototype.onInitDoc = function ( data ) {
 	let authorId;
 	if ( this.initialized ) {
-		// Ignore attempt to initialize a second time
+		this.resynchronize( data );
 		return;
 	}
 	for ( authorId in data.authors ) {
@@ -555,7 +593,7 @@ ve.dm.SurfaceSynchronizer.prototype.onInitDoc = function ( data ) {
 		const history = ve.dm.Change.static.unsafeDeserialize( data.history );
 		this.acceptChange( history );
 	} catch ( e ) {
-		this.socket.disconnect();
+		this.closeSocket();
 		this.emit( 'initDoc', e );
 		return;
 	}
@@ -567,6 +605,7 @@ ve.dm.SurfaceSynchronizer.prototype.onInitDoc = function ( data ) {
 
 	// Mark ourselves as initialized and retry any prevented submissions
 	this.initialized = true;
+	this.synchronized = true;
 	this.submitChangeThrottled();
 	this.updateAuthorsSinceLastChange();
 };
@@ -606,15 +645,162 @@ ve.dm.SurfaceSynchronizer.prototype.onNewChange = function ( serializedChange ) 
 	}
 };
 
-ve.dm.SurfaceSynchronizer.prototype.onDisconnect = function () {
-	this.initialized = false;
-	// Reset rebase client state so that when Socket.IO auto-reconnects and the
-	// server sends a fresh initDoc, acceptChange re-processes the full history
-	// instead of treating the session as already up-to-date.
-	this.commitLength = 0;
-	this.sentLength = 0;
+/**
+ * Catch up after reconnecting: the server sends its whole history again
+ *
+ * The server may have accepted changes we did not hear about, including our own
+ * submissions. They are accepted like "newChange" events, in runs of one author,
+ * which also rebases our unconfirmed changes over them. The server has forgotten
+ * our rebase state, so all unconfirmed changes are then submitted again.
+ *
+ * @param {Object} data initDoc data
+ */
+ve.dm.SurfaceSynchronizer.prototype.resynchronize = function ( data ) {
+	let authorId;
+	const history = ve.dm.Change.static.unsafeDeserialize( data.history );
+	const serverLength = history.start + history.getLength();
+	const committed = this.doc.completeHistory.transactions;
+	const lastCommitted = this.commitLength - 1;
+	if (
+		history.start !== 0 || serverLength < this.commitLength ||
+		// Cheap check that this is still the same session
+		( lastCommitted >= 0 && history.transactions[ lastCommitted ].authorId !== committed[ lastCommitted ].authorId )
+	) {
+		// The server lost changes we saw confirmed (e.g. it crashed before writing
+		// them) or the session was replaced
+		this.onOutOfSync( new Error( 'Server history does not match: ' + serverLength + ' < ' + this.commitLength ) );
+		return;
+	}
+
+	this.authors = {};
+	for ( authorId in data.authors ) {
+		this.onAuthorChange( { authorId: +authorId, authorData: data.authors[ authorId ] }, true );
+	}
+
+	const missed = history.mostRecent( this.commitLength );
+	const stores = missed.getStores();
+	// Changes queued while paused are part of the missed changes. They are applied
+	// now, even while paused, as resubmitting needs an up-to-date commit length.
+	this.queuedChanges = [];
+	this.applying = true;
+	try {
+		let runStart = 0;
+		for ( let i = 1; i <= missed.transactions.length; i++ ) {
+			const tx = missed.transactions[ i ];
+			if ( i === missed.transactions.length || tx.authorId !== missed.transactions[ runStart ].authorId ) {
+				this.acceptChange( new ve.dm.Change(
+					missed.start + runStart,
+					missed.transactions.slice( runStart, i ),
+					stores.slice( runStart, i ),
+					{}
+				) );
+				runStart = i;
+			}
+			if ( this.outOfSync ) {
+				return;
+			}
+		}
+	} finally {
+		this.applying = false;
+	}
+	// Resubmit everything that is not confirmed
+	this.sentLength = this.commitLength;
 	this.backtrack = 0;
-	this.emit( 'disconnect' );
+	this.lastSubmittedSelection = null;
+	this.synchronized = true;
+	this.reconnectAttempts = 0;
+	mw.notify( mw.msg( 'collabpads-connection-restored' ), { tag: 'collabpads-connection', type: 'success' } );
+	this.updateAuthorsSinceLastChange();
+	this.submitChangeThrottled();
+};
+
+/**
+ * @param {string} reason Socket.IO's disconnect reason
+ * @fires disconnect
+ */
+ve.dm.SurfaceSynchronizer.prototype.onDisconnect = function ( reason ) {
+	const wasSynchronized = this.synchronized;
+	this.synchronized = false;
+	if ( this.closing || this.outOfSync || reason === 'io client disconnect' ) {
+		this.emit( 'disconnect' );
+		return;
+	}
+	if ( wasSynchronized ) {
+		this.emit( 'disconnect' );
+		mw.notify( mw.msg( 'collabpads-connection-lost' ), {
+			tag: 'collabpads-connection', type: 'warn', autoHide: false
+		} );
+	}
+	this.scheduleReconnect();
+};
+
+/**
+ * Reconnect with exponential backoff (1 s, 2 s, 4 s, ... up to 30 s, with jitter)
+ */
+ve.dm.SurfaceSynchronizer.prototype.scheduleReconnect = function () {
+	if ( this.reconnectTimer || this.closing ) {
+		return;
+	}
+	if ( !this.renewDocumentId || this.reconnectAttempts >= 10 ) {
+		this.showReloadDialog( mw.msg( 'collabpads-connection-failed' ) );
+		return;
+	}
+	const delay = Math.min( 30000, 1000 * Math.pow( 2, this.reconnectAttempts ) ) * ( 0.75 + Math.random() / 2 );
+	this.reconnectAttempts++;
+	this.reconnectTimer = setTimeout( this.reconnect.bind( this ), delay );
+};
+
+/**
+ * Get a new access token and connect again
+ */
+ve.dm.SurfaceSynchronizer.prototype.reconnect = function () {
+	this.reconnectTimer = null;
+	if ( this.closing ) {
+		return;
+	}
+	Promise.resolve( this.renewDocumentId() ).then( ( documentId ) => {
+		if ( this.closing ) {
+			return;
+		}
+		this.documentId = documentId;
+		this.socket.off();
+		this.socket.disconnect();
+		this.openSocket();
+	} ).catch( () => {
+		this.scheduleReconnect();
+	} );
+};
+
+/**
+ * @inheritdoc
+ */
+ve.dm.SurfaceSynchronizer.prototype.onOutOfSync = function ( error ) {
+	console.error( error ); // eslint-disable-line no-console
+	if ( this.outOfSync ) {
+		return;
+	}
+	this.outOfSync = true;
+	this.closeSocket();
+	this.showReloadDialog( mw.msg( 'collabpads-out-of-sync' ) );
+};
+
+/**
+ * Tell the user that editing can not continue, and reload
+ *
+ * @param {string} message
+ */
+ve.dm.SurfaceSynchronizer.prototype.showReloadDialog = function ( message ) {
+	if ( this.reloadDialogShown ) {
+		return;
+	}
+	this.reloadDialogShown = true;
+	this.closeSocket();
+	OO.ui.alert( message, {
+		title: mw.msg( 'collabpads-out-of-sync-title' ),
+		actions: [ { action: 'accept', label: mw.msg( 'collabpads-reload-button' ), flags: [ 'primary' ] } ]
+	} ).then( () => {
+		window.location.reload();
+	} );
 };
 
 ve.dm.SurfaceSynchronizer.prototype.updateAuthorsSinceLastChange = function () {
@@ -658,7 +844,7 @@ ve.dm.SurfaceSynchronizer.prototype.openDialog = function ( dialog ) {
 };
 
 ve.dm.SurfaceSynchronizer.prototype.onDeleteSession = function () {
-	this.socket.disconnect();
+	this.closeSocket();
 	if ( this.silentSessionEnd ) {
 		return;
 	}
