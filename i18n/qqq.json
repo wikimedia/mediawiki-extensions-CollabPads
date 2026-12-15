@@ -63,5 +63,10 @@
 	"collabpads-session-ended-title": "Title of the session ended dialog",
 	"collabpads-session-ended-message": "Message in the session ended dialog",
 	"collabpads-invalid-initialization-dialog-title": "Title of the invalid initialization dialog",
-	"collabpads-invalid-initialization-dialog-message": "Message in the invalid initialization dialog"
+	"collabpads-invalid-initialization-dialog-message": "Message in the invalid initialization dialog",
+	"collabpads-connection-lost": "Notification shown when the connection to the collaboration backend was lost and the client tries to reconnect",
+	"collabpads-connection-restored": "Notification shown when the client reconnected to the collaboration backend",
+	"collabpads-connection-failed": "Message of the dialog shown when the client gave up reconnecting to the collaboration backend",
+	"collabpads-out-of-sync-title": "Title of the dialog shown when the client is out of sync with the collaboration backend (see {{msg-mw|collabpads-out-of-sync}}) or could not reconnect (see {{msg-mw|collabpads-connection-failed}})",
+	"collabpads-reload-button": "{{Identical|Reload}}\nLabel of the button that reloads the page in {{msg-mw|collabpads-out-of-sync-title}} dialogs"
 }

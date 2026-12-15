@@ -305,6 +305,10 @@
 			]
 		},
 		"ext.CollabPads.collabTarget.init": {
+			"dependencies": [
+				"mediawiki.util",
+				"user.options"
+			],
 			"packageFiles": [
 				"ext.collabpads.CollabTarget.init.js",
 				{
@@ -319,6 +323,7 @@
 		},
 		"ext.CollabPads.rebase": {
 			"scripts": [
+				"ve/dm/ve.dm.Change.fixes.js",
 				"ve/dm/ve.dm.RebaseClient.js",
 				"ve/dm/ve.dm.SurfaceSynchronizer.js",
 				"ve/ce/ve.ce.SurfaceSynchronizer.js"
@@ -350,7 +355,12 @@
 				"collabpads-already-participating-message",
 				"collabpads-out-of-sync",
 				"collabpads-session-ended-title",
-				"collabpads-session-ended-message"
+				"collabpads-session-ended-message",
+				"collabpads-connection-lost",
+				"collabpads-connection-restored",
+				"collabpads-connection-failed",
+				"collabpads-out-of-sync-title",
+				"collabpads-reload-button"
 			]
 		},
 		"collabpads.grid": {
@@ -439,6 +449,11 @@
 			"path": "/collabpads/acl/{pageTitle}/{token}",
 			"class": "MediaWiki\\Extension\\CollabPads\\Api\\Rest\\AccessUserHandler",
 			"services": [ "PermissionManager", "UserFactory", "DBLoadBalancer" ]
+		}, {
+			"method": "POST",
+			"path": "/collabpads/accesstoken/{pageTitle}",
+			"class": "MediaWiki\\Extension\\CollabPads\\Api\\Rest\\AccessTokenHandler",
+			"services": [ "TitleFactory", "DBLoadBalancer" ]
 		}, {
 			"path": "/collabpads/session/start/{pageNamespace}/{pageTitle}",
 			"method": "GET",

@@ -21,8 +21,11 @@ module.exports = function ( grunt ) {
 			},
 			all: [
 				'**/*.{css,less}',
-				'!node_modules/**',
+				'!**/node_modules/**',
 				'!vendor/**',
+				'!backend/vendor/**',
+				'!tests/e2e/playwright-report/**',
+				'!tests/e2e/test-results/**',
 				'!resources/lib/**'
 			]
 		},

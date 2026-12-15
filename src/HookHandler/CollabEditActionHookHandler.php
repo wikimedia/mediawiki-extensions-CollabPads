@@ -124,16 +124,7 @@ class CollabEditActionHookHandler implements
 		$titlePrefixedDbKey = $title->getPrefixedDBkey();
 
 		$accessTokenDAO = new CollabPadAccessTokenDAO( $this->loadBalancer );
-
-		// There may be cases when token was created but for some reason was not removed from DB
-		// For example if user leaves the page before actual connecting to the session etc.
-		// So at first we should check if any token for these specific user and title already exists
-		$token = $accessTokenDAO->get( $userId, $titlePrefixedDbKey );
-		if ( $token ) {
-			return $token;
-		}
-
-		return $accessTokenDAO->create( $userId, $titlePrefixedDbKey );
+		return $accessTokenDAO->getOrCreate( $userId, $titlePrefixedDbKey );
 	}
 
 	/**

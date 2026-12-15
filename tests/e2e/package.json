@@ -1,0 +1,8 @@
+{
+	"name": "collabpads-e2e",
+	"private": true,
+	"description": "E2E tests of CollabPads; run via ./run-e2e.sh (Playwright in Docker)",
+	"devDependencies": {
+		"@playwright/test": "1.56.1"
+	}
+}
