@@ -3,6 +3,7 @@
 namespace MediaWiki\Extension\CollabPads\HookHandler;
 
 use MediaWiki\Exception\PermissionsError;
+use MediaWiki\Exception\UserNotLoggedIn;
 use MediaWiki\Extension\CollabPads\CollabPadAccessTokenDAO;
 use MediaWiki\Hook\MediaWikiPerformActionHook;
 use MediaWiki\Hook\SkinTemplateNavigation__UniversalHook;
@@ -54,6 +55,10 @@ class CollabEditActionHookHandler implements
 	 * @param array &$links
 	 */
 	public function onSkinTemplateNavigation__Universal( $skinTemplate, &$links ): void {
+		if ( !$skinTemplate->getUser()->isNamed() ) {
+			// Collaborative editing needs a user account, see docs/adr/006
+			return;
+		}
 		$title = $skinTemplate->getSkin()->getRelevantTitle();
 		if ( !$title ) {
 			return;
@@ -86,6 +91,10 @@ class CollabEditActionHookHandler implements
 		$action = $request->getText( 'action', $request->getText( 'veaction', 'view' ) );
 
 		if ( $action === 'collab-edit' ) {
+			if ( !$user->isNamed() ) {
+				// Anonymous users and temporary accounts, see docs/adr/006
+				throw new UserNotLoggedIn( 'collabpads-login-required-text' );
+			}
 			$this->ensureUserCanEdit( $user, $title );
 
 			// Add "access token" here, to be able to use it on frontend

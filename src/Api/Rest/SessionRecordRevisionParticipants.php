@@ -46,6 +46,7 @@ class SessionRecordRevisionParticipants extends CollabSessionHandlerBase {
 
 	/** @inheritDoc */
 	public function run() {
+		$this->requireNamedUser();
 		$request = $this->getRequest();
 
 		$params = $this->getValidatedParams();
