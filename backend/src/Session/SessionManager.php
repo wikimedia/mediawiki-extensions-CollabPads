@@ -51,7 +51,10 @@ class SessionManager {
 	/** @var SessionState[] sessionId => state */
 	private array $sessions = [];
 
-	/** @var callable[] Called with ( SessionState $state ) when this node lost a session's lease */
+	/**
+	 * @var callable[] Called with ( SessionState $state ) when this node lost a session's lease
+	 *  or could not write its changes
+	 */
 	private array $lostListeners = [];
 
 	/** @var array */
@@ -59,6 +62,7 @@ class SessionManager {
 		'sessionsLoaded' => 0,
 		'sessionsUnloaded' => 0,
 		'sessionsLost' => 0,
+		'sessionsFailed' => 0,
 		'historyReloads' => 0,
 		'initDocDbReads' => 0,
 	];
@@ -88,6 +92,38 @@ class SessionManager {
 				$this->trimHistory( $state );
 			}
 		} );
+		$this->writer->addFailedListener( function ( int $sessionId, int $dropped ) {
+			$this->onWriteFailed( $sessionId, $dropped );
+		} );
+	}
+
+	/**
+	 * Changes of a session could not be written and were dropped: the in-memory
+	 * state is ahead of the database. Unload the session, so that its clients
+	 * reconnect and are resynchronised with the stored history.
+	 *
+	 * @param int $sessionId
+	 * @param int $dropped
+	 */
+	private function onWriteFailed( int $sessionId, int $dropped ): void {
+		$state = $this->sessions[$sessionId] ?? null;
+		if ( !$state ) {
+			return;
+		}
+		$this->logger->error( 'Unloading session {sessionId} after {count} changes could not be written', [
+			'sessionId' => $sessionId, 'count' => $dropped
+		] );
+		unset( $this->sessions[$sessionId] );
+		$this->stats['sessionsFailed']++;
+		try {
+			// Only releases the lease if this node still holds it
+			$this->store->releaseSessions( $this->nodeId, [ $sessionId ] );
+		} catch ( Throwable $e ) {
+			$this->logger->warning( 'Could not release session: {message}', [ 'message' => $e->getMessage() ] );
+		}
+		foreach ( $this->lostListeners as $listener ) {
+			$listener( $state );
+		}
 	}
 
 	/**
@@ -138,6 +174,13 @@ class SessionManager {
 		if ( isset( $this->sessions[$sessionId] ) ) {
 			// Same page under another key: can not happen, but do not load twice
 			return $this->sessions[$sessionId];
+		}
+		if ( $this->writer->hasPending( $sessionId ) ) {
+			// Data of an earlier load of the session must be stored before it is read back
+			$this->writer->flush();
+			if ( $this->writer->hasPending( $sessionId ) ) {
+				throw new SessionUnavailableException( "Session $sessionId has unwritten changes" );
+			}
 		}
 		if ( !$this->store->claimSession( $sessionId, $this->nodeId, $this->leaseSeconds ) ) {
 			throw new SessionUnavailableException( "Session $sessionId is served by another node" );
@@ -213,18 +256,20 @@ class SessionManager {
 			}
 		} elseif ( $realName !== '' && $author->realName !== $realName ) {
 			$author->realName = $realName;
-			$this->store->updateAuthor( $state->id, $author );
+			$this->writer->enqueueAuthorUpdate( $state->id, $author );
 		}
 		$state->touched = $this->now();
 		return $author;
 	}
 
 	/**
+	 * Queue writing changed author data (written with the next flush)
+	 *
 	 * @param SessionState $state
 	 * @param AuthorState $author
 	 */
 	public function updateAuthor( SessionState $state, AuthorState $author ): void {
-		$this->store->updateAuthor( $state->id, $author );
+		$this->writer->enqueueAuthorUpdate( $state->id, $author );
 	}
 
 	/**
@@ -303,13 +348,16 @@ class SessionManager {
 	}
 
 	/**
-	 * Delete a session with all its data
+	 * Delete a session with all its data. If deleting fails, the session stays
+	 * as it is (including unwritten changes).
 	 *
 	 * @param SessionState $state
+	 * @throws Throwable If the session could not be deleted
 	 */
 	public function deleteSession( SessionState $state ): void {
-		$this->writer->discard( $state->id );
 		$this->store->deleteSession( $state->id );
+		// Unwritten changes would recreate the deleted session's log
+		$this->writer->discard( $state->id );
 		unset( $this->sessions[$state->id] );
 		$this->logger->info( 'Deleted session {sessionId}', [ 'sessionId' => $state->id ] );
 	}
@@ -370,8 +418,12 @@ class SessionManager {
 			if ( !$state ) {
 				continue;
 			}
-			$this->logger->warning( 'Lost lease on session {sessionId}', [ 'sessionId' => $id ] );
-			$this->writer->discard( $id );
+			// Another node serves the session now; writes would be refused (fencing)
+			$dropped = $this->writer->discard( $id );
+			$log = $dropped ? 'error' : 'warning';
+			$this->logger->$log( 'Lost lease on session {sessionId}, dropped {count} unwritten changes', [
+				'sessionId' => $id, 'count' => $dropped
+			] );
 			unset( $this->sessions[$id] );
 			$this->stats['sessionsLost']++;
 			foreach ( $this->lostListeners as $listener ) {

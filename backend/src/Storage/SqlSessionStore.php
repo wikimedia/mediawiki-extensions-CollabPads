@@ -11,6 +11,7 @@ use PDOException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use RuntimeException;
+use Throwable;
 
 /**
  * ISessionStore for MySQL/MariaDB and PostgreSQL (PDO)
@@ -101,7 +102,7 @@ class SqlSessionStore implements ISessionStore {
 			$result = $operation( $pdo );
 			$pdo->commit();
 			return $result;
-		} catch ( PDOException $e ) {
+		} catch ( Throwable $e ) {
 			try {
 				if ( $pdo->inTransaction() ) {
 					$pdo->rollBack();
@@ -192,6 +193,18 @@ class SqlSessionStore implements ISessionStore {
 	}
 
 	/**
+	 * Whether repeating the statement will fail the same way: SQLSTATE class 22
+	 * (data exception, e.g. value too long) or 23 (integrity constraint violation)
+	 *
+	 * @param PDOException $e
+	 * @return bool
+	 */
+	private function isPermanentError( PDOException $e ): bool {
+		$sqlState = (string)( $e->errorInfo[0] ?? $e->getCode() );
+		return str_starts_with( $sqlState, '22' ) || str_starts_with( $sqlState, '23' );
+	}
+
+	/**
 	 * @inheritDoc
 	 */
 	public function deleteSession( int $sessionId ): void {
@@ -253,12 +266,19 @@ class SqlSessionStore implements ISessionStore {
 	 * @inheritDoc
 	 */
 	public function updateAuthor( int $sessionId, AuthorState $author ): void {
-		$this->run( function ( PDO $pdo ) use ( $sessionId, $author ) {
-			$pdo->prepare(
-				'UPDATE ' . $this->t( 'author' ) .
-					' SET cpa_real_name = ?, cpa_color = ? WHERE cpa_session = ? AND cpa_id = ?'
-			)->execute( [ $author->realName, $author->color, $sessionId, $author->id ] );
-		} );
+		try {
+			$this->run( function ( PDO $pdo ) use ( $sessionId, $author ) {
+				$pdo->prepare(
+					'UPDATE ' . $this->t( 'author' ) .
+						' SET cpa_real_name = ?, cpa_color = ? WHERE cpa_session = ? AND cpa_id = ?'
+				)->execute( [ $author->realName, $author->color, $sessionId, $author->id ] );
+			} );
+		} catch ( PDOException $e ) {
+			if ( $this->isPermanentError( $e ) ) {
+				throw new PermanentWriteException( $e->getMessage(), [ $sessionId ], $e );
+			}
+			throw $e;
+		}
 	}
 
 	/**
@@ -323,7 +343,7 @@ class SqlSessionStore implements ISessionStore {
 	/**
 	 * @inheritDoc
 	 */
-	public function appendChanges( array $changes ): void {
+	public function appendChanges( array $changes, ?string $nodeId = null ): void {
 		if ( !$changes ) {
 			return;
 		}
@@ -343,8 +363,11 @@ class SqlSessionStore implements ISessionStore {
 		$batches[] = $batch;
 
 		try {
-			$this->run( function ( PDO $pdo ) use ( $batches ) {
-				$this->transaction( $pdo, function ( PDO $pdo ) use ( $batches ) {
+			$this->run( function ( PDO $pdo ) use ( $batches, $changes, $nodeId ) {
+				$this->transaction( $pdo, function ( PDO $pdo ) use ( $batches, $changes, $nodeId ) {
+					if ( $nodeId !== null ) {
+						$this->assertOwned( $pdo, $changes, $nodeId );
+					}
 					foreach ( $batches as $batch ) {
 						$this->insertChanges( $pdo, $batch );
 					}
@@ -352,10 +375,44 @@ class SqlSessionStore implements ISessionStore {
 			} );
 		} catch ( PDOException $e ) {
 			// A retry after a lost connection may find the batch committed already
-			if ( !$this->isDuplicateKey( $e ) || !$this->changesExist( $changes ) ) {
-				throw $e;
+			if ( $this->isDuplicateKey( $e ) && $this->changesExist( $changes ) ) {
+				$this->logger->warning( 'Change batch was already written' );
+				return;
 			}
-			$this->logger->warning( 'Change batch was already written' );
+			if ( $this->isPermanentError( $e ) ) {
+				throw new PermanentWriteException( $e->getMessage(), [], $e );
+			}
+			throw $e;
+		}
+	}
+
+	/**
+	 * Lock the session rows and make sure this node holds them, so that a node
+	 * that lost a lease can not write into a session another node serves now.
+	 * The lock keeps other nodes from claiming the sessions until commit.
+	 *
+	 * @param PDO $pdo
+	 * @param PendingChange[] $changes
+	 * @param string $nodeId
+	 * @throws PermanentWriteException
+	 */
+	private function assertOwned( PDO $pdo, array $changes, string $nodeId ): void {
+		$sessionIds = [];
+		foreach ( $changes as $change ) {
+			$sessionIds[$change->sessionId] = $change->sessionId;
+		}
+		$sessionIds = array_values( $sessionIds );
+		$in = implode( ', ', array_fill( 0, count( $sessionIds ), '?' ) );
+		$stmt = $pdo->prepare(
+			'SELECT cps_id FROM ' . $this->t( 'session' ) . " WHERE cps_node = ? AND cps_id IN ($in) FOR UPDATE"
+		);
+		$stmt->execute( array_merge( [ $nodeId ], $sessionIds ) );
+		$owned = array_map( 'intval', $stmt->fetchAll( PDO::FETCH_COLUMN ) );
+		$notOwned = array_values( array_diff( $sessionIds, $owned ) );
+		if ( $notOwned ) {
+			throw new PermanentWriteException(
+				'Sessions ' . implode( ', ', $notOwned ) . " are not held by node $nodeId", $notOwned
+			);
 		}
 	}
 

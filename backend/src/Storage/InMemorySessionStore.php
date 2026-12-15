@@ -29,6 +29,15 @@ class InMemorySessionStore implements ISessionStore {
 	/** @var bool Make appendChanges() fail, for tests */
 	public bool $failWrites = false;
 
+	/** @var bool Make deleteSession() fail, for tests */
+	public bool $failDeletes = false;
+
+	/** @var bool Make updateAuthor() fail, for tests */
+	public bool $failAuthorWrites = false;
+
+	/** @var int Number of updateAuthor() calls */
+	public int $updateAuthorCalls = 0;
+
 	/** @var int Number of appendChanges() calls */
 	public int $appendCalls = 0;
 
@@ -83,6 +92,9 @@ class InMemorySessionStore implements ISessionStore {
 	 * @inheritDoc
 	 */
 	public function deleteSession( int $sessionId ): void {
+		if ( $this->failDeletes ) {
+			throw new RuntimeException( 'Simulated delete failure' );
+		}
 		unset( $this->sessions[$sessionId], $this->authors[$sessionId], $this->changes[$sessionId] );
 	}
 
@@ -115,6 +127,10 @@ class InMemorySessionStore implements ISessionStore {
 	 * @inheritDoc
 	 */
 	public function updateAuthor( int $sessionId, AuthorState $author ): void {
+		$this->updateAuthorCalls++;
+		if ( $this->failAuthorWrites ) {
+			throw new RuntimeException( 'Simulated write failure' );
+		}
 		if ( isset( $this->authors[$sessionId][$author->id] ) ) {
 			$this->authors[$sessionId][$author->id] = [ $author->name, $author->realName, $author->color ];
 		}
@@ -166,14 +182,25 @@ class InMemorySessionStore implements ISessionStore {
 	/**
 	 * @inheritDoc
 	 */
-	public function appendChanges( array $changes ): void {
+	public function appendChanges( array $changes, ?string $nodeId = null ): void {
 		$this->appendCalls++;
 		if ( $this->failWrites ) {
 			throw new RuntimeException( 'Simulated write failure' );
 		}
+		if ( $nodeId !== null ) {
+			$notOwned = [];
+			foreach ( $changes as $change ) {
+				if ( ( $this->sessions[$change->sessionId]['node'] ?? null ) !== $nodeId ) {
+					$notOwned[$change->sessionId] = $change->sessionId;
+				}
+			}
+			if ( $notOwned ) {
+				throw new PermanentWriteException( 'Sessions not owned by this node', array_values( $notOwned ) );
+			}
+		}
 		foreach ( $changes as $change ) {
 			if ( isset( $this->changes[$change->sessionId][$change->seq] ) ) {
-				throw new RuntimeException( 'Duplicate key' );
+				throw new PermanentWriteException( 'Duplicate key' );
 			}
 		}
 		foreach ( $changes as $change ) {

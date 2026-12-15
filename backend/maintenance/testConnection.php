@@ -13,7 +13,7 @@ try {
 	$pdo = ConnectionFactory::create( $dbConfig );
 	$version = $pdo->query( 'SELECT VERSION()' )->fetchColumn();
 	echo "Connected successfully, server version $version\n";
-} catch ( PDOException $e ) {
+} catch ( PDOException | RuntimeException $e ) {
 	echo 'Failed to connect: ' . $e->getMessage() . "\n";
 	exit( 1 );
 }

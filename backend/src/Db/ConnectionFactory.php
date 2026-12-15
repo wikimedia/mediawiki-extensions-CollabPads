@@ -3,12 +3,14 @@
 namespace MediaWiki\Extension\CollabPads\Backend\Db;
 
 use PDO;
+use RuntimeException;
 
 class ConnectionFactory {
 
 	/**
 	 * @param DbConfig $config
 	 * @return PDO
+	 * @throws RuntimeException If the configured PostgreSQL schema does not exist
 	 */
 	public static function create( DbConfig $config ): PDO {
 		$options = [
@@ -35,6 +37,14 @@ class ConnectionFactory {
 			$dsn = sprintf( 'pgsql:host=%s;port=%d;dbname=%s', $config->host, $config->port, $config->name );
 			$pdo = new PDO( $dsn, $config->user, $config->password, $options );
 			$pdo->exec( "SET client_encoding TO 'UTF8'" );
+			// The schema belongs to the wiki; it is not created here
+			$stmt = $pdo->prepare( 'SELECT 1 FROM pg_namespace WHERE nspname = ?' );
+			$stmt->execute( [ $config->schema ] );
+			if ( !$stmt->fetchColumn() ) {
+				throw new RuntimeException( "PostgreSQL schema \"{$config->schema}\" does not exist" );
+			}
+			// Unqualified table names (queries, migrations) resolve to this schema only
+			$pdo->exec( 'SET search_path TO "' . $config->schema . '"' );
 		}
 		return $pdo;
 	}

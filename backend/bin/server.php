@@ -31,7 +31,12 @@ $logLevel = [ 'warn' => 'warning' ][$logLevel] ?? $logLevel;
 $logger->setHandlers( [ new StreamHandler( 'php://stdout', Logger::toMonologLevel( $logLevel ) ) ] );
 $logger->pushProcessor( new PsrLogMessageProcessor( null, true ) );
 
-$nodeId = (string)( $config['node-id'] ?? '' ) ?: gethostname();
+$nodeId = (string)( $config['node-id'] ?? '' );
+if ( $nodeId === '' ) {
+	$nodeId = gethostname();
+	$logger->warning( 'No node ID configured, using the host name {nodeId}. Set a stable node ID, so that ' .
+		'sessions leased before a crash can be taken over at once after a restart.', [ 'nodeId' => $nodeId ] );
+}
 $port = (int)( $config['port'] ?? 8081 );
 $healthPort = (int)( $config['health-port'] ?? 0 );
 $flushIntervalMs = max( 10, (int)( $config['flush-interval-ms'] ?? 100 ) );
@@ -53,6 +58,10 @@ for ( $attempt = 1; ; $attempt++ ) {
 			exit( 1 );
 		}
 		sleep( 5 );
+	} catch ( RuntimeException $e ) {
+		// Configuration error, e.g. missing PostgreSQL schema: retrying does not help
+		$logger->error( 'Database not usable: {message}', [ 'message' => $e->getMessage() ] );
+		exit( 1 );
 	}
 }
 if ( $config['migrate-on-start'] ?? true ) {
@@ -61,7 +70,7 @@ if ( $config['migrate-on-start'] ?? true ) {
 }
 $store = new SqlSessionStore( $dbConfig, $pdo, $logger );
 
-$writer = new ChangeWriter( $store, $logger );
+$writer = new ChangeWriter( $store, $logger, $nodeId );
 $sessions = new SessionManager( $store, $writer, $logger, [
 	'nodeId' => $nodeId,
 	'leaseSeconds' => $leaseSeconds,

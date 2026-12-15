@@ -109,7 +109,8 @@ class CollabServer implements MessageComponentInterface {
 		$this->clock = $options['clock'] ?? static fn () => microtime( true );
 
 		$this->sessions->addLostListener( function ( SessionState $state ) {
-			// Another node serves this session now; clients reconnect and get routed there
+			// Another node serves this session now, or its changes could not be written.
+			// Clients reconnect and get routed to the owner or resynchronised.
 			foreach ( $this->getSessionConnections( $state->id ) as $ctx ) {
 				$this->closeConnection( $ctx );
 			}
@@ -442,9 +443,10 @@ class CollabServer implements MessageComponentInterface {
 	 * @param AuthorState $author
 	 */
 	private function onDeleteSession( SessionState $state, AuthorState $author ): void {
+		// Delete first: if that fails, the session goes on and clients are not told
+		$this->sessions->deleteSession( $state );
 		$recipients = $this->getSessionConnections( $state->id );
 		$this->broadcast( $state->id, Protocol::event( 'deleteSession', (string)$author->id ) );
-		$this->sessions->deleteSession( $state );
 		unset( $this->bySession[$state->id] );
 		foreach ( $recipients as $ctx ) {
 			// Clients disconnect themselves; the session is gone already

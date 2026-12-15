@@ -34,6 +34,9 @@ class DbConfig {
 	/** @var string */
 	public string $prefix;
 
+	/** @var string PostgreSQL schema of the tables (required for PostgreSQL, unused for MySQL) */
+	public string $schema = '';
+
 	/** @var string MySQL table options */
 	public string $tableOptions;
 
@@ -70,6 +73,19 @@ class DbConfig {
 		$instance->prefix = (string)( $config['db-prefix'] ?? '' );
 		if ( !preg_match( '/^[A-Za-z0-9_]*$/', $instance->prefix ) ) {
 			throw new InvalidArgumentException( 'Config "db-prefix" may only contain A-Z, a-z, 0-9 and _' );
+		}
+		if ( $type === self::TYPE_POSTGRES ) {
+			$instance->schema = (string)( $config['db-schema'] ?? '' );
+			if ( $instance->schema === '' ) {
+				throw new InvalidArgumentException(
+					'Config "db-schema" is required for PostgreSQL (usually the wiki\'s $wgDBmwschema)'
+				);
+			}
+			if ( !preg_match( '/^[A-Za-z_][A-Za-z0-9_]{0,62}$/', $instance->schema ) ) {
+				throw new InvalidArgumentException(
+					'Config "db-schema" must start with A-Z, a-z or _ and may only contain A-Z, a-z, 0-9 and _'
+				);
+			}
 		}
 		$instance->tableOptions = (string)( $config['db-table-options'] ?? 'ENGINE=InnoDB, DEFAULT CHARSET=binary' );
 		return $instance;

@@ -7,8 +7,9 @@
 return [
 	// Sent to clients in "registered"; clients refuse a server with another ID
 	'server-id' => 'mediawiki-collabpads-backend',
-	// Identifies this node in session leases; must be unique and stable per node
-	'node-id' => gethostname(),
+	// Identifies this node in session leases; must be unique and stable per node (also across
+	// restarts: after a crash, sessions leased under another name are blocked until the lease expires)
+	'node-id' => 'collabpads-1',
 	// engine.io heartbeat, in milliseconds
 	'ping-interval' => 25000,
 	'ping-timeout' => 5000,
@@ -32,6 +33,9 @@ return [
 	'db-user' => 'wiki',
 	'db-password' => '',
 	'db-prefix' => '',
+	// PostgreSQL only, required: schema of the tables, usually the wiki's $wgDBmwschema.
+	// Must exist; case-sensitive.
+	'db-schema' => '',
 
 	// Write-behind interval for accepted changes
 	'flush-interval-ms' => 100,
