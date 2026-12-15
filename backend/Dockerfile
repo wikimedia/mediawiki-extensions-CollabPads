@@ -2,6 +2,7 @@ FROM composer:latest AS builder
 COPY bin /usr/src/CollabpadsBackend/bin
 COPY src /usr/src/CollabpadsBackend/src
 COPY sql /usr/src/CollabpadsBackend/sql
+COPY maintenance /usr/src/CollabpadsBackend/maintenance
 COPY composer.json /usr/src/CollabpadsBackend/
 COPY config.docker.php /usr/src/CollabpadsBackend/config.php
 RUN cd /usr/src/CollabpadsBackend/ && composer update --no-dev --ignore-platform-reqs --optimize-autoloader

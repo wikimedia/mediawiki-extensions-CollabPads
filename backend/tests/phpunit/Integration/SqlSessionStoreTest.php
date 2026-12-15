@@ -5,10 +5,14 @@ namespace MediaWiki\Extension\CollabPads\Backend\Tests\Integration;
 use MediaWiki\Extension\CollabPads\Backend\Db\ConnectionFactory;
 use MediaWiki\Extension\CollabPads\Backend\Db\DbConfig;
 use MediaWiki\Extension\CollabPads\Backend\Db\Migrator;
+use MediaWiki\Extension\CollabPads\Backend\JsonCodec;
+use MediaWiki\Extension\CollabPads\Backend\Migration\MongoExportReader;
+use MediaWiki\Extension\CollabPads\Backend\Migration\MongoSessionImporter;
 use MediaWiki\Extension\CollabPads\Backend\Model\Change;
 use MediaWiki\Extension\CollabPads\Backend\Model\Store;
 use MediaWiki\Extension\CollabPads\Backend\Model\Transaction;
 use MediaWiki\Extension\CollabPads\Backend\Session\AuthorState;
+use MediaWiki\Extension\CollabPads\Backend\Storage\InMemorySessionStore;
 use MediaWiki\Extension\CollabPads\Backend\Storage\PendingChange;
 use MediaWiki\Extension\CollabPads\Backend\Storage\PermanentWriteException;
 use MediaWiki\Extension\CollabPads\Backend\Storage\SqlSessionStore;
@@ -24,6 +28,7 @@ use RuntimeException;
  * @covers \MediaWiki\Extension\CollabPads\Backend\Storage\SqlSessionStore
  * @covers \MediaWiki\Extension\CollabPads\Backend\Db\Migrator
  * @covers \MediaWiki\Extension\CollabPads\Backend\Db\ConnectionFactory
+ * @covers \MediaWiki\Extension\CollabPads\Backend\Migration\MongoSessionImporter
  * @covers \MediaWiki\Extension\CollabPads\Backend\Db\DbConfig
  */
 class SqlSessionStoreTest extends TestCase {
@@ -353,5 +358,39 @@ class SqlSessionStoreTest extends TestCase {
 		$ids = $this->store->loadContributorIds( $id );
 		sort( $ids );
 		$this->assertSame( [ 1, 5 ], $ids );
+	}
+
+	public function testImportFromMongoExport() {
+		$fixture = __DIR__ . '/../fixtures/mongo/sessions.canonical.ndjson';
+		$memory = new InMemorySessionStore();
+		$results = [];
+		foreach ( [ $this->store, $memory ] as $store ) {
+			$importer = new MongoSessionImporter( $store );
+			foreach ( ( new MongoExportReader( fopen( $fixture, 'rb' ) ) )->documents() as $doc ) {
+				$results[] = $importer->importDocument( $doc )['status'];
+			}
+		}
+		$this->assertSame( array_fill( 0, 4, 'imported' ), $results );
+
+		foreach ( [ 'Mongo_Fixture_A' => 73, 'Mongo_Fixture_B' => 31 ] as $title => $length ) {
+			$sql = $this->store->findSession( '/w', 0, $title );
+			$mem = $memory->findSession( '/w', 0, $title );
+			$this->assertSame( $length, $this->store->getHistoryLength( (int)$sql['id'] ) );
+			$this->assertSame(
+				JsonCodec::encode( $memory->loadHistory( (int)$mem['id'] )->serialize() ),
+				JsonCodec::encode( $this->store->loadHistory( (int)$sql['id'] )->serialize() ),
+				$title
+			);
+			$this->assertEquals(
+				array_keys( $memory->loadAuthors( (int)$mem['id'] ) ),
+				array_keys( $this->store->loadAuthors( (int)$sql['id'] ) )
+			);
+		}
+
+		// Importing again skips the sessions
+		$importer = new MongoSessionImporter( $this->store );
+		foreach ( ( new MongoExportReader( fopen( $fixture, 'rb' ) ) )->documents() as $doc ) {
+			$this->assertSame( 'skipped', $importer->importDocument( $doc )['status'] );
+		}
 	}
 }
