@@ -66,5 +66,10 @@
 	"collabpads-session-ended-title": "Sitzung beendet",
 	"collabpads-session-ended-message": "Die Sitzung wurde beendet.",
 	"collabpads-invalid-initialization-dialog-title": "Initialisierung fehlgeschlagen",
-	"collabpads-invalid-initialization-dialog-message": "Diese Seite enthält Inhalte, die nicht mit dem kollaborativen Editor bearbeitet werden können. Die Sitzung konnte nicht gestartet werden!"
+	"collabpads-invalid-initialization-dialog-message": "Diese Seite enthält Inhalte, die nicht mit dem kollaborativen Editor bearbeitet werden können. Die Sitzung konnte nicht gestartet werden!",
+	"collabpads-connection-lost": "Die Verbindung zum Kollaborationsserver wurde unterbrochen. Verbindung wird wiederhergestellt …",
+	"collabpads-connection-restored": "Die Verbindung zum Kollaborationsserver wurde wiederhergestellt.",
+	"collabpads-connection-failed": "Die Verbindung zum Kollaborationsserver konnte nicht wiederhergestellt werden. Laden Sie die Seite neu, um weiterzuarbeiten. Änderungen seit dem Verbindungsabbruch gehen dabei möglicherweise verloren.",
+	"collabpads-out-of-sync-title": "Nicht synchron",
+	"collabpads-reload-button": "Seite neu laden"
 }
