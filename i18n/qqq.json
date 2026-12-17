@@ -68,5 +68,7 @@
 	"collabpads-connection-restored": "Notification shown when the client reconnected to the collaboration backend",
 	"collabpads-connection-failed": "Message of the dialog shown when the client gave up reconnecting to the collaboration backend",
 	"collabpads-out-of-sync-title": "Title of the dialog shown when the client is out of sync with the collaboration backend (see {{msg-mw|collabpads-out-of-sync}}) or could not reconnect (see {{msg-mw|collabpads-connection-failed}})",
-	"collabpads-reload-button": "{{Identical|Reload}}\nLabel of the button that reloads the page in {{msg-mw|collabpads-out-of-sync-title}} dialogs"
+	"collabpads-reload-button": "{{Identical|Reload}}\nLabel of the button that reloads the page in {{msg-mw|collabpads-out-of-sync-title}} dialogs",
+	"collabpads-login-required-text": "Shown instead of the editor when an anonymous user opens the \"Edit together\" action ({{msg-mw|collabpads-content-action-text}}).",
+	"collabpads-login-required-text-for-temp-user": "Variant of {{msg-mw|collabpads-login-required-text}} for users with a temporary account."
 }
