@@ -18,6 +18,7 @@ use MediaWiki\User\ActorNormalization;
 use MediaWikiIntegrationTestCase;
 use Wikimedia\Rdbms\IDatabase;
 use Wikimedia\Rdbms\ILoadBalancer;
+use Wikimedia\Rdbms\SelectQueryBuilder;
 
 /**
  * Collaborative editing needs a user account (docs/adr/006)
@@ -33,16 +34,26 @@ class AnonymousAccessTest extends MediaWikiIntegrationTestCase {
 	use MockAuthorityTrait;
 
 	public function testAclCheckDeniesAnonymousUsersWhoMayEdit(): void {
-		// The token is not found ...
+		$queryBuilder = $this->createMock( SelectQueryBuilder::class );
+		$queryBuilder->method( 'select' )->willReturnSelf();
+		$queryBuilder->method( 'from' )->willReturnSelf();
+		$queryBuilder->method( 'join' )->willReturnSelf();
+		$queryBuilder->method( 'where' )->willReturnSelf();
+		$queryBuilder->method( 'caller' )->willReturnSelf();
+		$queryBuilder->method( 'fetchRow' )->willReturn( false );
 		$db = $this->createMock( IDatabase::class );
-		$db->method( 'selectField' )->willReturn( false );
+		$db->method( 'newSelectQueryBuilder' )->willReturn( $queryBuilder );
 		$lb = $this->createMock( ILoadBalancer::class );
 		$lb->method( 'getConnection' )->willReturn( $db );
-		// ... and anonymous users may read and edit
+
+		// Anonymous users may read and edit, but must still be denied.
 		$permissionManager = $this->createMock( PermissionManager::class );
 		$permissionManager->method( 'userCan' )->willReturn( true );
 		$handler = new AccessUserHandler(
-			$permissionManager, $this->getServiceContainer()->getUserFactory(), $lb
+			$permissionManager,
+			$this->getServiceContainer()->getUserFactory(),
+			$lb,
+			$this->createNoOpMock( ActorNormalization::class )
 		);
 		// An unknown token resolves to an anonymous user
 		$response = $this->executeHandler( $handler, new RequestData( [

@@ -2,8 +2,6 @@
 -- Source: maintenance/db/collabpad_acl_token_pk_actor_patch.json
 -- Do not modify this file directly.
 -- See https://www.mediawiki.org/wiki/Manual:Schema_changes
-DROP INDEX cat_actor ON /*_*/collabpad_acl_token;
-
 DROP INDEX `primary` ON /*_*/collabpad_acl_token;
 
 ALTER TABLE /*_*/collabpad_acl_token

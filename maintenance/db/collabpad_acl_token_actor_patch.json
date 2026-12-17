@@ -75,16 +75,7 @@
 				}
 			}
 		],
-		"indexes": [
-			{
-				"name": "cat_actor",
-				"columns": [
-					"cat_actor",
-					"cat_prefixed_page_title"
-				],
-				"unique": false
-			}
-		],
+		"indexes": [],
 		"pk": [
 			"cat_user_id",
 			"cat_prefixed_page_title"
