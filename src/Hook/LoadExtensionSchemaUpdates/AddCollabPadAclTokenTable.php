@@ -23,6 +23,10 @@ class AddCollabPadAclTokenTable implements LoadExtensionSchemaUpdatesHook {
 			'cat_actor',
 			"$dir/maintenance/db/$dbType/collabpad_acl_token_actor_patch.sql"
 		);
+		$updater->modifyExtensionTable(
+			'collabpad_acl_token',
+			"$dir/maintenance/db/$dbType/collabpad_acl_token_pk_actor_patch.sql"
+		);
 		$updater->addPostDatabaseUpdateMaintenance( PopulateCollabPadAclTokenActor::class );
 	}
 }

@@ -1,0 +1,102 @@
+{
+	"comment": "Switch collabpad_acl_token primary key from cat_user_id to cat_actor",
+	"before": {
+		"name": "collabpad_acl_token",
+		"comment": "Collabpads - Stores collabpad 'access list' tokens",
+		"columns": [
+			{
+				"name": "cat_user_id",
+				"type": "integer",
+				"options": {
+					"length": 6,
+					"unsigned": true,
+					"notnull": true
+				}
+			},
+			{
+				"name": "cat_actor",
+				"type": "bigint",
+				"options": {
+					"unsigned": true,
+					"notnull": true,
+					"default": 0
+				}
+			},
+			{
+				"name": "cat_prefixed_page_title",
+				"type": "binary",
+				"options": {
+					"length": 255,
+					"notnull": true
+				}
+			},
+			{
+				"name": "cat_token",
+				"type": "binary",
+				"options": {
+					"length": 32,
+					"notnull": true
+				}
+			}
+		],
+		"indexes": [
+			{
+				"name": "cat_actor",
+				"columns": [
+					"cat_actor",
+					"cat_prefixed_page_title"
+				],
+				"unique": false
+			}
+		],
+		"pk": [
+			"cat_user_id",
+			"cat_prefixed_page_title"
+		]
+	},
+	"after": {
+		"name": "collabpad_acl_token",
+		"comment": "Collabpads - Stores collabpad 'access list' tokens",
+		"columns": [
+			{
+				"name": "cat_user_id",
+				"type": "integer",
+				"options": {
+					"length": 6,
+					"unsigned": true,
+					"notnull": true
+				}
+			},
+			{
+				"name": "cat_actor",
+				"type": "bigint",
+				"options": {
+					"unsigned": true,
+					"notnull": true,
+					"default": 0
+				}
+			},
+			{
+				"name": "cat_prefixed_page_title",
+				"type": "binary",
+				"options": {
+					"length": 255,
+					"notnull": true
+				}
+			},
+			{
+				"name": "cat_token",
+				"type": "binary",
+				"options": {
+					"length": 32,
+					"notnull": true
+				}
+			}
+		],
+		"indexes": [],
+		"pk": [
+			"cat_actor",
+			"cat_prefixed_page_title"
+		]
+	}
+}
