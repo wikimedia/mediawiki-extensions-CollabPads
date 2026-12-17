@@ -4,7 +4,3 @@
 -- See https://www.mediawiki.org/wiki/Manual:Schema_changes
 ALTER TABLE collabpad_acl_token
   ADD cat_actor BIGINT DEFAULT 0 NOT NULL;
-
-CREATE INDEX cat_actor ON collabpad_acl_token (
-  cat_actor, cat_prefixed_page_title
-);
