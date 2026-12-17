@@ -1,6 +1,7 @@
 {
 	"@metadata": {
 		"authors": [
+			"GuoPC",
 			"Lakejason0",
 			"Ouclie",
 			"Peterxy",
@@ -62,5 +63,10 @@
 	"collabpads-session-ended-title": "会话已结束",
 	"collabpads-session-ended-message": "此会话已结束。",
 	"collabpads-invalid-initialization-dialog-title": "初始化失败",
-	"collabpads-invalid-initialization-dialog-message": "此页面包含无法使用协作编辑器编辑的内容。启动阶段失败。"
+	"collabpads-invalid-initialization-dialog-message": "此页面包含无法使用协作编辑器编辑的内容。启动阶段失败。",
+	"collabpads-connection-lost": "与协作服务器的连接已断开。重新连接中…",
+	"collabpads-connection-restored": "与协作服务器的连接已恢复。",
+	"collabpads-connection-failed": "无法恢复与协作服务器的连接。请重新加载页面以继续编辑。连接断开后做出的更改可能会丢失。",
+	"collabpads-out-of-sync-title": "不同步",
+	"collabpads-reload-button": "重新加载页面"
 }
