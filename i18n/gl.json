@@ -59,5 +59,10 @@
 	"collabpads-session-ended-title": "A sesión rematou",
 	"collabpads-session-ended-message": "A sesión rematou.",
 	"collabpads-invalid-initialization-dialog-title": "Fallou a inicialización",
-	"collabpads-invalid-initialization-dialog-message": "Esta páxina inclúe contido que non se pode editar co editor colaborativo. Non se puido iniciar a sesión."
+	"collabpads-invalid-initialization-dialog-message": "Esta páxina inclúe contido que non se pode editar co editor colaborativo. Non se puido iniciar a sesión.",
+	"collabpads-connection-lost": "Perdeuse a conexión co servidor de colaboración. Reconectando…",
+	"collabpads-connection-restored": "Restaurouse a conexión co servidor de colaboración.",
+	"collabpads-connection-failed": "Non se puido restaurar a conexión co servidor de colaboración. Recarga a páxina para continuar coa edición. Os cambios realizados desde que se perdeu a conexión poden perderse.",
+	"collabpads-out-of-sync-title": "Desincronizado",
+	"collabpads-reload-button": "Recargar a páxina"
 }

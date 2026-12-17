@@ -67,5 +67,7 @@
 	"collabpads-connection-restored": "The connection to the collaboration server was restored.",
 	"collabpads-connection-failed": "The connection to the collaboration server could not be restored. Reload the page to continue editing. Changes made since the connection was lost may be lost.",
 	"collabpads-out-of-sync-title": "Out of sync",
-	"collabpads-reload-button": "Reload page"
+	"collabpads-reload-button": "Reload page",
+	"collabpads-login-required-text": "Editing together is only possible with a user account. Please [[Special:UserLogin|log in]].",
+	"collabpads-login-required-text-for-temp-user": "Editing together is only possible with a user account. Please [[Special:CreateAccount|create an account]] or [[Special:UserLogin|log in]]."
 }
