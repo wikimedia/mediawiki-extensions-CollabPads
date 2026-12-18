@@ -64,5 +64,7 @@
 	"collabpads-connection-restored": "Restaurouse a conexión co servidor de colaboración.",
 	"collabpads-connection-failed": "Non se puido restaurar a conexión co servidor de colaboración. Recarga a páxina para continuar coa edición. Os cambios realizados desde que se perdeu a conexión poden perderse.",
 	"collabpads-out-of-sync-title": "Desincronizado",
-	"collabpads-reload-button": "Recargar a páxina"
+	"collabpads-reload-button": "Recargar a páxina",
+	"collabpads-login-required-text": "A edición colaborativa só é posible cunha conta de usuario. [[Special:UserLogin|Inicia sesión]].",
+	"collabpads-login-required-text-for-temp-user": "A edición colaborativa só é posible cunha conta de usuario. [[Special:CreateAccount|Crea unha conta]] ou [[Special:UserLogin|inicia sesión]]."
 }
