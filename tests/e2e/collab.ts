@@ -324,6 +324,13 @@ export async function typeInParagraph( editor: Editor, n: number, text: string )
 	await editor.page.keyboard.type( text, { delay: 30 } );
 }
 
+/**
+ * Wait until the documents of all editors contain the expected texts, then check that the
+ * editors have exactly the same document (see expectSameDocument())
+ *
+ * @param editors
+ * @param expected
+ */
 export async function expectConvergence( editors: Editor[], expected: string[] ): Promise<void> {
 	await expect.poll( async () => {
 		const texts = await Promise.all( editors.map( documentText ) );
@@ -331,6 +338,92 @@ export async function expectConvergence( editors: Editor[], expected: string[] )
 		const complete = expected.every( ( e ) => texts[ 0 ].includes( e ) );
 		return same && complete ? 'converged' : texts.join( '\n---\n' );
 	}, { timeout: 60000, intervals: [ 500 ] } ).toBe( 'converged' );
+	await expectSameDocument( editors );
+}
+
+/**
+ * The complete document model of the editor, as JSON
+ *
+ * Every item of the linear data with all attributes, including the internal list (e.g.
+ * references and notes) and metadata. Hashes of the store (annotations, original HTML) are
+ * replaced by the values they stand for. Only what VisualEditor keeps for the client that
+ * loaded the document is left out, like the number of changes since it was loaded
+ * (ve.dm.Document#getFullData).
+ *
+ * @param editor
+ * @return One line of JSON per item of the linear data
+ */
+export async function documentModel( editor: Editor ): Promise<string[]> {
+	return editor.page.evaluate( () => {
+		const doc = ( window as any ).ve.init.target.getSurface().getModel().getDocument();
+		const store = doc.getStore();
+		const html = ( node: any ): string => node.outerHTML ?? node.textContent;
+		const value = ( hash: string ): unknown => {
+			const v = store.value( hash );
+			if ( v === undefined ) {
+				return `missing in the store: ${ hash }`;
+			}
+			// Annotations are stored as models, their data is the element
+			if ( v && v.element ) {
+				return v.element;
+			}
+			if ( Array.isArray( v ) ) {
+				return v.map( ( item ) => item && item.nodeType ? html( item ) : item );
+			}
+			return v && v.nodeType ? html( v ) : v;
+		};
+		return doc.getFullData().map( ( item: any ) => {
+			if ( typeof item === 'string' ) {
+				return JSON.stringify( item );
+			}
+			if ( Array.isArray( item ) ) {
+				return JSON.stringify( [ item[ 0 ], item[ 1 ].map( value ) ] );
+			}
+			const element = { ...item };
+			if ( element.annotations ) {
+				element.annotations = element.annotations.map( value );
+			}
+			if ( element.originalDomElementsHash ) {
+				element.originalDomElements = value( element.originalDomElementsHash );
+				delete element.originalDomElementsHash;
+			}
+			return JSON.stringify( element );
+		} );
+	} );
+}
+
+/**
+ * Wait until all editors have their changes confirmed and exactly the same document model
+ * (see documentModel())
+ *
+ * @param editors
+ */
+export async function expectSameDocument( editors: Editor[] ): Promise<void> {
+	await Promise.all( editors.map( waitUntilConfirmed ) );
+	await expect.poll( async () => {
+		const models = await Promise.all( editors.map( documentModel ) );
+		const differences = editors.slice( 1 ).map( ( editor, i ) => {
+			const model = models[ i + 1 ];
+			const length = Math.max( model.length, models[ 0 ].length );
+			let at = 0;
+			while ( at < length && model[ at ] === models[ 0 ][ at ] ) {
+				at++;
+			}
+			if ( at === length ) {
+				return null;
+			}
+			// Show where the documents start to differ
+			const part = ( items: string[] ): string => items.slice( Math.max( 0, at - 3 ), at + 4 ).join( '\n    ' );
+			return `${ editor.user } differs from ${ editors[ 0 ].user } at item ${ at } ` +
+				`(${ model.length } and ${ models[ 0 ].length } items):\n` +
+				`  ${ editor.user }:\n    ${ part( model ) }\n  ${ editors[ 0 ].user }:\n    ${ part( models[ 0 ] ) }`;
+		} ).filter( Boolean );
+		return differences.length ? differences.join( '\n' ) : 'same';
+	}, {
+		message: `document models of ${ editors.map( ( e ) => e.user ).join( ', ' ) }`,
+		timeout: 90000,
+		intervals: [ 1000 ],
+	} ).toBe( 'same' );
 }
 
 /**

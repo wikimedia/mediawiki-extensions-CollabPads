@@ -9,8 +9,8 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { getUsers } from './users';
 import {
-	type Editor, expectNoSyncErrors, latencyFromEnv, openEditor, saveRecordings, startEmptySession,
-	uniqueTitle, waitUntilConfirmed,
+	type Editor, expectNoSyncErrors, expectSameDocument, latencyFromEnv, openEditor, saveRecordings,
+	startEmptySession, uniqueTitle, waitUntilConfirmed,
 } from './collab';
 import { gradientPng } from './png';
 
@@ -278,24 +278,14 @@ async function documentStructure( editor: Editor ): Promise<string> {
 }
 
 /**
- * Wait until all editors have the same document
+ * Wait until all editors have exactly the same document model (see collab.ts)
  *
  * @param editors
- * @return Structure of the document
+ * @return Structure of the document, for the messages of later checks
  */
-async function expectSameDocument( editors: Editor[] ): Promise<string> {
-	await Promise.all( editors.map( waitUntilConfirmed ) );
-	let structure = '';
-	await expect.poll( async () => {
-		const structures = await Promise.all( editors.map( documentStructure ) );
-		structure = structures[ 0 ];
-		const different = editors.filter( ( e, i ) => structures[ i ] !== structure );
-		return different.length ?
-			`${ editors[ 0 ].user }: ${ structure }\n` +
-				different.map( ( e ) => `${ e.user }: ${ structures[ editors.indexOf( e ) ] }` ).join( '\n' ) :
-			'same';
-	}, { timeout: 90000, intervals: [ 1000 ] } ).toBe( 'same' );
-	return structure;
+async function expectSameDocumentEverywhere( editors: Editor[] ): Promise<string> {
+	await expectSameDocument( editors );
+	return documentStructure( editors[ 0 ] );
 }
 
 /** What the document model of the editor contains, for the checks at the end */
@@ -498,12 +488,12 @@ test.describe( 'CollabPads long session', () => {
 				firstRoundDone = true;
 			} ),
 		] );
-		await expectSameDocument( editors );
+		await expectSameDocumentEverywhere( editors );
 
 		// The others join now, after these changes
 		const late = await Promise.all( [ u7, u8, u9, u10, u11, u12 ].map( join ) );
 		const [ e7, e8, e9, e10, e11, e12 ] = late;
-		await expectSameDocument( editors );
+		await expectSameDocumentEverywhere( editors );
 
 		// Everybody edits at the same time
 		const concurrentStart = Date.now();
@@ -671,7 +661,7 @@ test.describe( 'CollabPads long session', () => {
 		// The user who left comes back and gets the same document as everybody else
 		await join( u12 );
 		expect( editors ).toHaveLength( USERS );
-		const structure = await expectSameDocument( editors );
+		const structure = await expectSameDocumentEverywhere( editors );
 
 		const result = await content( owner );
 		expect( result.headings, structure ).toEqual( [ 'h2 Long session', 'h3 Written by User5' ] );
