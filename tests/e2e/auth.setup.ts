@@ -1,4 +1,4 @@
-import { test as setup, type Page } from '@playwright/test';
+import { test as setup, expect, type Page } from '@playwright/test';
 import { getUsers, storageStateOf } from './users';
 
 // Logs in every test user via the Action API and stores the sessions (plus cookie consent).
@@ -38,14 +38,16 @@ async function logIn( page: Page, baseURL: string, user: string, password: strin
 
 	// BlueSpice shows a cookie consent banner that covers the UI; accept only mandatory cookies
 	// once so the decision (cookie + localStorage) is stored with the session. Special pages may
-	// not show the banner, so use a content page.
+	// not show the banner, so use a content page. On a slow wiki the banner can take a while.
 	await page.goto( 'index.php?title=Main_Page&uselang=en' );
 	const consent = page.getByRole( 'button', { name: 'Accept only mandatory cookies' } );
-	await consent.waitFor( { timeout: 10000 } ).catch( () => null );
-	if ( await consent.isVisible().catch( () => false ) ) {
-		await consent.click();
-		await consent.waitFor( { state: 'hidden' } );
-	}
+	await expect( async () => {
+		if ( await consent.isVisible() ) {
+			await consent.click( { timeout: 5000 } );
+		}
+		const cookies = await page.context().cookies();
+		expect( cookies.some( ( c ) => c.name.endsWith( 'MWCookieConsent' ) ), `cookie consent of ${ user }` ).toBe( true );
+	} ).toPass( { timeout: 30000 } );
 }
 
 setup( 'log in all users', async ( { browser, baseURL } ) => {

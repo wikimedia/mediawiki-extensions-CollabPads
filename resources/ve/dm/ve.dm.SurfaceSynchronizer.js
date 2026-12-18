@@ -33,6 +33,12 @@ ve.dm.SurfaceSynchronizer = function VeDmSurfaceSynchronizer( surface, documentI
 	this.surface = surface;
 	this.doc = surface.documentModel;
 	this.store = this.doc.getStore();
+	// The history in the server's order: the committed changes, then the local changes
+	// rebased onto them. The document's own history stays in the order in which changes
+	// were applied, which is what fragments, undo etc. follow (see RebaseClient#acceptChange).
+	this.serverHistory = new ve.dm.Change();
+	// Length of the document's history that is in serverHistory, or applied by the synchronizer
+	this.docHistoryLength = 0;
 	this.authors = {};
 	this.authorsSinceLastSave = [];
 	this.authorSelections = {};
@@ -100,6 +106,37 @@ ve.dm.SurfaceSynchronizer = function VeDmSurfaceSynchronizer( surface, documentI
 OO.mixinClass( ve.dm.SurfaceSynchronizer, OO.EventEmitter );
 OO.mixinClass( ve.dm.SurfaceSynchronizer, ve.dm.RebaseClient );
 
+/* Static methods */
+
+/**
+ * Deserialize a change from the server, with the right author for every transaction
+ *
+ * ve.dm.Change.static.deserialize gives every transaction without an "authorId" key the
+ * author of the transaction before it. But serialized transactions have their author under
+ * "a", so in a change of several authors, like the history in initDoc, transactions got the
+ * author of the transaction before them. Here, a transaction keeps its own author. Only one
+ * without (text that continues the transaction before it) gets the author before it, as
+ * ve.dm.Change#serialize intends.
+ *
+ * @param {Object} data Serialized change
+ * @param {boolean} [unsafe] Keep store values serialized, see ve.dm.Change.static.unsafeDeserialize
+ * @return {ve.dm.Change}
+ */
+ve.dm.SurfaceSynchronizer.static.deserializeChange = function ( data, unsafe ) {
+	const change = unsafe ?
+		ve.dm.Change.static.unsafeDeserialize( data ) :
+		ve.dm.Change.static.deserialize( data );
+	change.transactions.forEach( ( tx, i ) => {
+		const serialized = data.transactions[ i ];
+		if ( ve.isPlainObject( serialized ) && serialized.a !== undefined ) {
+			tx.authorId = serialized.a;
+		} else if ( i > 0 ) {
+			tx.authorId = change.transactions[ i - 1 ].authorId;
+		}
+	} );
+	return change;
+};
+
 /* Events */
 
 /**
@@ -123,6 +160,12 @@ OO.mixinClass( ve.dm.SurfaceSynchronizer, ve.dm.RebaseClient );
 
 /**
  * @event disconnect
+ */
+
+/**
+ * A change from another user is about to be applied
+ *
+ * @event beforeNewChange
  */
 
 /**
@@ -249,7 +292,9 @@ ve.dm.SurfaceSynchronizer.prototype.resumeChanges = function () {
  * @inheritdoc
  */
 ve.dm.SurfaceSynchronizer.prototype.getChangeSince = function ( start, toSubmit ) {
-	const change = this.doc.getChangeSince( start );
+	this.updateServerHistory();
+	const change = this.serverHistory.mostRecent( start );
+	change.selections = {};
 	const selection = this.surface.getSelection();
 	if ( !selection.equals( this.lastSubmittedSelection ) ) {
 		change.selections[ this.getAuthorId() ] = selection;
@@ -301,7 +346,7 @@ ve.dm.SurfaceSynchronizer.prototype.applyChange = function ( change ) {
 	}
 
 	try {
-		change.applyTo( this.surface );
+		this.applyToDocument( change );
 	} catch ( e ) {
 		console.error( e ); // eslint-disable-line no-console
 		// The dialog offers to save or discard; do not also show the out-of-sync dialog
@@ -329,9 +374,19 @@ ve.dm.SurfaceSynchronizer.prototype.applyChange = function ( change ) {
  * @inheritdoc
  */
 ve.dm.SurfaceSynchronizer.prototype.unapplyChange = function ( change ) {
-	change.unapplyTo( this.surface );
+	this.updateServerHistory();
+	if ( change.start + change.getLength() !== this.serverHistory.getLength() ) {
+		throw new Error( 'Change ends at ' + ( change.start + change.getLength() ) +
+			', but history at ' + this.serverHistory.getLength() );
+	}
+	change.transactions.slice().reverse().forEach( ( tx ) => {
+		this.surface.change( tx.reversed() );
+	} );
+	// Not local changes to submit
+	this.docHistoryLength = this.doc.getCompleteHistoryLength();
+	this.removeFromHistory( change );
 	// Translate all selections for what we just unapplied
-	// HACK: After unapplyTo(), the selections are wrong and applying them could crash.
+	// HACK: After unapplying, the selections are wrong and applying them could crash.
 	// The only reason this doesn't happen is because
 	// everything that tries to do that uses setTimeout().
 	this.applyNewSelections( this.authorSelections, change.reversed() );
@@ -341,14 +396,71 @@ ve.dm.SurfaceSynchronizer.prototype.unapplyChange = function ( change ) {
  * @inheritdoc
  */
 ve.dm.SurfaceSynchronizer.prototype.addToHistory = function ( change ) {
-	change.addToHistory( this.doc );
+	this.serverHistory.push( change );
 };
 
 /**
  * @inheritdoc
  */
 ve.dm.SurfaceSynchronizer.prototype.removeFromHistory = function ( change ) {
-	change.removeFromHistory( this.doc );
+	const history = this.serverHistory;
+	const length = history.getLength() - change.getLength();
+	if ( change.start !== length ) {
+		throw new Error( 'Change ends at ' + ( change.start + change.getLength() ) +
+			', but history at ' + history.getLength() );
+	}
+	history.transactions.length = length;
+	history.storeLengthAtTransaction.length = length;
+	history.store.truncate( length > 0 ? history.storeLengthAtTransaction[ length - 1 ] : 0 );
+};
+
+/**
+ * Add the local changes made to the document since the last call to the server history
+ *
+ * They follow the changes the synchronizer applied, so they fit onto the end of the server
+ * history, which leads to the same document.
+ */
+ve.dm.SurfaceSynchronizer.prototype.updateServerHistory = function () {
+	const docLength = this.doc.getCompleteHistoryLength();
+	if ( docLength === this.docHistoryLength ) {
+		return;
+	}
+	const transactions = this.doc.getCompleteHistorySince( this.docHistoryLength );
+	// The values the server does not know yet. A value that a rejected change took with it
+	// is sent again, even if the document's store got it before.
+	// eslint-disable-next-line es-x/no-set-prototype-difference -- ve.dm.HashValueStore#difference
+	const newValues = this.store.difference( this.serverHistory.store );
+	this.serverHistory.push( new ve.dm.Change(
+		this.serverHistory.getLength(),
+		transactions,
+		transactions.map( ( tx, i ) => i === 0 ? newValues : new ve.dm.HashValueStore() ),
+		{}
+	) );
+	this.docHistoryLength = docLength;
+};
+
+/**
+ * Apply a change to the document, as changes by other users
+ *
+ * Like ve.dm.Change#applyTo, but for a document whose history is not the server history.
+ *
+ * @param {ve.dm.Change} change
+ */
+ve.dm.SurfaceSynchronizer.prototype.applyToDocument = function ( change ) {
+	this.updateServerHistory();
+	change.getStores().forEach( ( store ) => {
+		this.store.merge( store );
+	} );
+	// Isolate other users' changes from ours with a breakpoint
+	this.surface.breakpoint();
+	change.transactions.forEach( ( tx ) => {
+		this.surface.change( tx );
+		// The transaction can be in the server history too, which must not mark it as applied
+		tx.applied = false;
+	} );
+	this.surface.breakpoint();
+	// Not local changes to submit
+	this.docHistoryLength = this.doc.getCompleteHistoryLength();
 };
 
 /**
@@ -592,7 +704,7 @@ ve.dm.SurfaceSynchronizer.prototype.onInitDoc = function ( data ) {
 		);
 	}
 	try {
-		const history = ve.dm.Change.static.unsafeDeserialize( data.history );
+		const history = this.constructor.static.deserializeChange( data.history, true );
 		this.acceptChange( history );
 	} catch ( e ) {
 		this.closeSocket();
@@ -625,13 +737,16 @@ ve.dm.SurfaceSynchronizer.prototype.onInitDoc = function ( data ) {
  * and at the correct point in the history: just move the commit pointer.
  *
  * @param {Object} serializedChange Serialized ve.dm.Change that the server has applied
+ * @fires beforeNewChange
  */
 ve.dm.SurfaceSynchronizer.prototype.onNewChange = function ( serializedChange ) {
-	const change = ve.dm.Change.static.deserialize( serializedChange );
+	const change = this.constructor.static.deserializeChange( serializedChange );
 	if ( this.paused ) {
 		this.queuedChanges.push( change );
 		return;
 	}
+	// Before applying, so that input the view takes in now counts as local changes
+	this.emit( 'beforeNewChange' );
 	// Make sure we don't attempt to submit any of the transactions we commit while manipulating
 	// the state of the document
 	this.applying = true;
@@ -657,9 +772,9 @@ ve.dm.SurfaceSynchronizer.prototype.onNewChange = function ( serializedChange ) 
  */
 ve.dm.SurfaceSynchronizer.prototype.resynchronize = function ( data ) {
 	let authorId;
-	const history = ve.dm.Change.static.unsafeDeserialize( data.history );
+	const history = this.constructor.static.deserializeChange( data.history, true );
 	const serverLength = history.start + history.getLength();
-	const committed = this.doc.completeHistory.transactions;
+	const committed = this.serverHistory.transactions;
 	const lastCommitted = this.commitLength - 1;
 	if (
 		history.start !== 0 || serverLength < this.commitLength ||
@@ -668,7 +783,11 @@ ve.dm.SurfaceSynchronizer.prototype.resynchronize = function ( data ) {
 	) {
 		// The server lost changes we saw confirmed (e.g. it crashed before writing
 		// them) or the session was replaced
-		this.onOutOfSync( new Error( 'Server history does not match: ' + serverLength + ' < ' + this.commitLength ) );
+		this.onOutOfSync( new Error( 'Server history does not match: ' + history.start + '-' + serverLength +
+			' for ' + this.commitLength + ' confirmed transactions, author of the last one ' +
+			( lastCommitted >= 0 && history.transactions[ lastCommitted ] ?
+				history.transactions[ lastCommitted ].authorId + ' instead of ' + committed[ lastCommitted ].authorId :
+				'not compared' ) ) );
 		return;
 	}
 
