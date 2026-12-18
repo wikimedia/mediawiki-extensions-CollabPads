@@ -63,6 +63,14 @@
 		}
 	};
 
+	/**
+	 * Hide the warning of BlueSpiceSaferEdit that the page is being edited in
+	 * "Edit together" mode, which invites to join: the user is in that session now
+	 */
+	const hideSaferEditWarning = function () {
+		$( '[data-mwstake-alert-id="bs-saferedit-warning"]' ).hide();
+	};
+
 	try {
 		const conf = mw.config.get( 'wgVisualEditorConfig' );
 		const uri = require( './backendServiceURL.json' ).backendServiceURL;
@@ -152,6 +160,7 @@
 					);
 					return;
 				}
+				hideSaferEditWarning();
 
 				try {
 					target.once( 'surfaceReady', async () => {

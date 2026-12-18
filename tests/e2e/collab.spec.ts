@@ -190,4 +190,19 @@ test.describe( 'CollabPads', () => {
 		await expectConvergence( editors, [ `Paragraph 1${ ' BBBBB'.repeat( 3 ) }`, 'Paragraph 2 w1x w2x w3x', `Paragraph 3${ ' AAAAA'.repeat( 3 ) }` ] );
 		expectNoSyncErrors( editors );
 	} );
+
+	test( 'a user who joins a running session does not see the invitation to join it', async ( { browser } ) => {
+		const users = getUsers();
+		test.skip( users.length < 2, 'needs 2 users in E2E_USERS' );
+		const title = uniqueTitle( 'CollabPads E2E SaferEdit' );
+
+		editors.push( await startSession( browser, users[ 0 ], title, 1 ) );
+		const b = await openEditor( browser, users[ 1 ], title );
+		editors.push( b );
+		// BlueSpiceSaferEdit puts its warning into the page, as there is a session
+		const warning = b.page.locator( '[data-mwstake-alert-id="bs-saferedit-warning"]' );
+		await expect( warning, 'warning of BlueSpiceSaferEdit' ).toHaveCount( 1 );
+		await expect( warning ).toContainText( '"Edit together" mode' );
+		await expect( warning ).toBeHidden();
+	} );
 } );
