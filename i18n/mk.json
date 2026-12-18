@@ -60,5 +60,10 @@
 	"collabpads-session-ended-title": "Седницата заврши",
 	"collabpads-session-ended-message": "Седницата е завршена.",
 	"collabpads-invalid-initialization-dialog-title": "Покревањето не успеа",
-	"collabpads-invalid-initialization-dialog-message": "Оваа страница има содржина која не може да се менува со соработниот уредник. Седницата не можеше да се покрене"
+	"collabpads-invalid-initialization-dialog-message": "Оваа страница има содржина која не може да се менува со соработниот уредник. Седницата не можеше да се покрене",
+	"collabpads-connection-lost": "Се изгуби врската со соработниот опслужувач. Преповрзувам…",
+	"collabpads-connection-restored": "Врската со соработниот опслужувач е повратена.",
+	"collabpads-connection-failed": "Врската со соработниот опслужувач не можеше да се поврати. Превчитајте ја страницата за да продолжите со уредување. Промените направени по загубата на врската може да се изгубат.",
+	"collabpads-out-of-sync-title": "Неусогласено",
+	"collabpads-reload-button": "Превчитај ја страницата"
 }
