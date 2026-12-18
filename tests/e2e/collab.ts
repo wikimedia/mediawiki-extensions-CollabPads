@@ -152,6 +152,31 @@ export function uniqueTitle( prefix: string ): string {
 }
 
 /**
+ * Create a page with the given wikitext through the API, as the user
+ *
+ * @param browser
+ * @param user
+ * @param title
+ * @param text
+ */
+export async function createPage( browser: Browser, user: string, title: string, text: string ): Promise<void> {
+	const context = await browser.newContext( { storageState: storageStateOf( user ) } );
+	try {
+		const tokens = await ( await context.request.get( 'api.php?action=query&meta=tokens&format=json' ) ).json();
+		const response = await context.request.post( 'api.php', {
+			form: {
+				action: 'edit', title, text, createonly: '1', format: 'json',
+				token: tokens.query.tokens.csrftoken,
+			},
+		} );
+		const result = await response.json();
+		expect( result.edit?.result, `creating ${ title }: ${ JSON.stringify( result ) }` ).toBe( 'Success' );
+	} finally {
+		await context.close();
+	}
+}
+
+/**
  * Open the page in "Edit together" mode and wait until the client is synchronized
  *
  * @param browser

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { getUsers, MIN_USERS } from './users';
 import {
-	type Editor, documentText, expectConvergence, expectNoSyncErrors, openEditor, paragraphTexts, saveRecordings,
+	type Editor, createPage, documentText, expectConvergence, expectNoSyncErrors, openEditor, paragraphTexts, saveRecordings,
 	sortedCharacters, startEmptySession, startSession, typeInParagraph, uniqueTitle, waitUntilConfirmed,
 } from './collab';
 
@@ -189,6 +189,34 @@ test.describe( 'CollabPads', () => {
 		}
 		await expectConvergence( editors, [ `Paragraph 1${ ' BBBBB'.repeat( 3 ) }`, 'Paragraph 2 w1x w2x w3x', `Paragraph 3${ ' AAAAA'.repeat( 3 ) }` ] );
 		expectNoSyncErrors( editors );
+	} );
+
+	test( 'a session on a page with content starts with the cursor at the top', async ( { browser } ) => {
+		const users = getUsers();
+		const title = uniqueTitle( 'CollabPads E2E existing page' );
+		const paragraphs = Array.from( { length: 80 }, ( _, i ) => `Existing paragraph ${ i + 1 }` );
+		await createPage( browser, users[ 0 ], title, paragraphs.join( '\n\n' ) );
+
+		// The content of the page is loaded with Parsoid into the new session
+		const editor = await openEditor( browser, users[ 0 ], title );
+		editors.push( editor );
+		await expect.poll( () => documentText( editor ) ).toContain( 'Existing paragraph 80' );
+		const start = await editor.page.evaluate( () => {
+			const surface = ( window as any ).ve.init.target.getSurface();
+			const model = surface.getModel();
+			const range = model.getSelection().getRange();
+			const firstParagraph = surface.getView().$attachedRootNode.find( '.ve-ce-paragraphNode' )[ 0 ];
+			return {
+				selection: range ? [ range.start, range.end ] : null,
+				firstContentOffset: model.getDocument().data.getNearestContentOffset( model.getAttachedRoot().getOffset(), 1 ),
+				firstParagraphTop: firstParagraph.getBoundingClientRect().top,
+				viewportHeight: window.innerHeight,
+			};
+		} );
+		// Not the whole document selected: a cursor at the start, in view
+		expect( start.selection, 'selection' ).toEqual( [ start.firstContentOffset, start.firstContentOffset ] );
+		expect( start.firstParagraphTop, 'top of the first paragraph' ).toBeGreaterThanOrEqual( 0 );
+		expect( start.firstParagraphTop, 'top of the first paragraph' ).toBeLessThan( start.viewportHeight );
 	} );
 
 	test( 'a user who joins a running session does not see the invitation to join it', async ( { browser } ) => {
