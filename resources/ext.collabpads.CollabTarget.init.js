@@ -189,7 +189,9 @@
 			if ( data && data.content ) {
 				const doc = target.constructor.static.parseDocument( data.content );
 				const dmDoc = target.constructor.static.createModelFromDom( doc );
-				const fragment = surfaceModel.getLinearFragment( new ve.Range( 0, 2 ) );
+				// Without selecting the inserted content (noAutoSelect): otherwise all of it
+				// stays selected, as selectFirstContentOffset() keeps a selection the user made
+				const fragment = surfaceModel.getLinearFragment( new ve.Range( 0, 2 ), true );
 				fragment.insertDocument( dmDoc );
 			} else {
 				throw new Error( `No content for ${ importTitle }` );
