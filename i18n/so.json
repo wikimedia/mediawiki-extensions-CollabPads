@@ -8,5 +8,6 @@
 	"collabpads-connection-restored": "Xiriirkii server-ka wada-shaqaynta ayaa dib loo soo celiyay.",
 	"collabpads-connection-failed": "Xiriirkii server-ka wada shaqaynta dib looma soo celin karin. Dib u soo rar bogga si aad u sii waddo tafatirka. Isbeddelladii la sameeyay tan iyo markii xiriirku lumay way lumi karaan.",
 	"collabpads-out-of-sync-title": "Isku beeg la'aan",
-	"collabpads-reload-button": "Dib u soo rar bogga"
+	"collabpads-reload-button": "Dib u soo rar bogga",
+	"collabpads-login-required-text": "Wadajir wax u tafatiriddu waxay suurtagal u tahay oo keliya akoon isticmaale. Fadlan [[Special:UserLogin|soo gal]]."
 }
