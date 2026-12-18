@@ -3,7 +3,14 @@
 ( async function ( mw, $ ) {
 	$( '#mw-content-text' ).empty();
 
-	const selectFirstContentOffset = function ( surface ) {
+	const selectFirstContentOffset = function ( surface, view ) {
+		if (
+			!surface.getSelection().isNull() ||
+			OO.ui.contains( view.$attachedRootNode[ 0 ], view.nativeSelection.anchorNode, true )
+		) {
+			// The user already placed the cursor
+			return;
+		}
 		const firstOffset = surface.getDocument().data.getNearestContentOffset(
 			surface.getAttachedRoot().getOffset(),
 			1
@@ -14,6 +21,45 @@
 		} else {
 			// Document is full of structural nodes, just give up
 			surface.setNullSelection();
+		}
+	};
+
+	/**
+	 * VisualEditor notices that the surface got focus only a moment after it
+	 * did (ve.ce.Surface#onFocusChange is debounced), and ignores keys until
+	 * then. While the browser is busy, e.g. with changes from other users,
+	 * keys typed right after a click into the surface can come in that moment.
+	 * They change the page without the model knowing, and later text lands
+	 * in the wrong place. So check the focus at once when a key comes in.
+	 *
+	 * Read the cursor position first, as the delayed mouse handler does
+	 * (ve.ce.Surface#afterDocumentMouseDown). Otherwise VisualEditor takes
+	 * the focus as coming from the keyboard and puts the cursor at the start
+	 * of the document.
+	 *
+	 * @param {ve.ce.Surface} view
+	 */
+	const noticeFocusBeforeKeys = function ( view ) {
+		view.$attachedRootNode[ 0 ].addEventListener( 'keydown', () => {
+			if ( !view.isFocused() ) {
+				view.surfaceObserver.pollOnce();
+				view.onFocusChange();
+			}
+		}, true );
+	};
+
+	/**
+	 * VisualEditor reads the cursor position a moment after a click
+	 * (ve.ce.Surface#afterDocumentMouseDown). A change from another user that
+	 * comes in before redraws the old cursor, and the click is lost. While the
+	 * browser is busy, e.g. at start-up, that happens often. So read what the
+	 * user did in the document before a change from another user is applied.
+	 *
+	 * @param {ve.ce.Surface} view
+	 */
+	const takeInInputBeforeRemoteChange = function ( view ) {
+		if ( OO.ui.contains( view.$attachedRootNode[ 0 ], view.nativeSelection.anchorNode, true ) ) {
+			view.surfaceObserver.pollOnce();
 		}
 	};
 
@@ -91,7 +137,11 @@
 			// Wait until surfaces are cleared before adding new ones
 			setTimeout( async () => {
 				target.clearSurfaces();
-				target.addSurface( surfaceModel );
+				const surfaceView = target.addSurface( surfaceModel ).getView();
+				noticeFocusBeforeKeys( surfaceView );
+				surfaceModel.synchronizer.on( 'beforeNewChange', () => {
+					takeInInputBeforeRemoteChange( surfaceView );
+				} );
 
 				if ( error ) {
 					OO.ui.alert(
@@ -107,7 +157,7 @@
 					target.once( 'surfaceReady', async () => {
 						try {
 							await handleInitialisation( target, surfaceModel, pageExists, importTitle );
-							selectFirstContentOffset( surfaceModel );
+							selectFirstContentOffset( surfaceModel, surfaceView );
 						} catch ( e ) {
 							mw.log.error( e );
 							surfaceModel.synchronizer.initFailed();

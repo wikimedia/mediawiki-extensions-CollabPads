@@ -55,7 +55,9 @@ ve.dm.RebaseClient.prototype.getChangeSince = null;
 ve.dm.RebaseClient.prototype.sendChange = null;
 
 /**
- * Apply a change to the surface, and add it to the history
+ * Apply a change to the surface, without adding it to the history
+ *
+ * The history is in the server's order, see #acceptChange.
  *
  * @abstract
  * @param {ve.dm.Change} change The change to apply
@@ -156,6 +158,11 @@ ve.dm.RebaseClient.prototype.submitChange = function () {
  * - Apply the rebase-transposed committed change to the document
  * - Rewrite history to have the committed change followed by rebased uncommitted changes
  *
+ * The history is the server's order of changes. It is not the order in which they were applied
+ * to the document: that is "uncommitted, then transposed committed" and must not be rewritten,
+ * as everything that follows the document's changes since some point (e.g. a fragment kept
+ * while a dialog is open) would be moved by the wrong transactions.
+ *
  * @param {ve.dm.Change} change The committed change from the server
  */
 ve.dm.RebaseClient.prototype.acceptChange = function ( change ) {
@@ -205,7 +212,6 @@ ve.dm.RebaseClient.prototype.acceptChange = function ( change ) {
 		}
 
 		// Rewrite history
-		this.removeFromHistory( result.transposedHistory );
 		this.removeFromHistory( uncommitted );
 		this.addToHistory( change );
 		this.addToHistory( result.rebased );
